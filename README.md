@@ -6,10 +6,10 @@ Check kernel status at a glance on JupyterLab notebook tabs, including inactive 
 | --- | --- |
 | Starting | 🚀 example.ipynb |
 | Restarting or auto-restarting | 🔄 example.ipynb |
-| Busy | **example.ipynb** |
-| Busy and waiting for input | ⌨️ **example.ipynb** |
+| Busy | **example.ipynb** (bold) |
+| Busy and waiting for input | ⌨️ **example.ipynb** (bold) |
 | Disconnected | 🔌 example.ipynb |
-| No Kernel or Dead | *example.ipynb* |
+| No Kernel or Dead | *example.ipynb* (italic) |
 | Idle, connecting, shutting down, or unknown | example.ipynb (unchanged) |
 
 The extension adds emoji before the displayed filename using CSS. It preserves the filename, tab title, notebook icon, and other tabs. It never starts or stops a kernel.
