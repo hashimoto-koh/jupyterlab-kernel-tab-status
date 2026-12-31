@@ -1,8 +1,8 @@
-import { css, shouldItalicize, tabClassName } from './tabs.js';
+import { css, tabClassName, tabMarker } from './tabs.js';
 
-function decorate(title, italic) {
+function decorate(title, marker) {
   const current = title.className;
-  const next = tabClassName(current, italic);
+  const next = tabClassName(current, marker);
   if (next !== current) title.className = next;
 }
 
@@ -47,7 +47,7 @@ export function watchNotebooks(tracker, labVersion) {
     function update() {
       if (stopped || panels.get(panel) !== remove || panel.isDisposed ||
           sc.isDisposed || panel.sessionContext !== sc) return;
-      decorate(panel.title, shouldItalicize(
+      decorate(panel.title, tabMarker(
         sc.kernelDisplayStatus, sc.session?.kernel?.status, sc.hasNoKernel, initialized
       ));
     }
@@ -56,7 +56,7 @@ export function watchNotebooks(tracker, labVersion) {
       if (panels.get(panel) !== remove) return;
       panels.delete(panel);
       for (const release of cleanup) release();
-      decorate(panel.title, false);
+      decorate(panel.title, '');
     }
 
     function connect(signal, slot) {

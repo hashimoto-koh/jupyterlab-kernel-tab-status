@@ -1,6 +1,6 @@
 # Notebook タブのカーネル状態表示（PoC）
 
-JupyterLab 4.7.0 と Plugin Playground 1.0.0 用のフロントエンドプラグインです。メイン作業領域の Notebook で、No Kernel または Dead のときだけタブのファイル名をイタリックにします。単なる接続断や起動中は通常表示を保ちます。
+JupyterLab 4.7.0 と Plugin Playground 1.0.0 用のフロントエンドプラグインです。メイン作業領域の Notebook タブで、No Kernel または Dead のときはファイル名をイタリックに、Busy のときは太字にします。単なる接続断や Starting の間は通常表示を保ちます。
 
 ## 読み込み
 
@@ -9,7 +9,7 @@ JupyterLab 4.7.0 と Plugin Playground 1.0.0 用のフロントエンドプラ�
 3. `poc/index.js` をテキストエディターで開きます。同じディレクトリに `tabs.js` と `watch.js` が必要です。`phase0/` と `test/` は実行には不要です。
 4. エディターを選択し、Plugin Playground の Load as Extension（`plugin-playground:load-as-extension`）を実行します。既に開いている Notebook と、これから開く Notebook の両方に適用されます。
 
-使い捨ての Notebook を Open With → Notebook (no kernel) で開き、別のタブを選択してもイタリックが続くことを確認します。カーネルを起動すると通常表示に戻ります。
+使い捨ての Notebook を Open With → Notebook (no kernel) で開き、別のタブを選択してもイタリックが続くことを確認します。カーネルを起動して Idle になると通常表示に戻ります。数秒かかるセルを実行し、別のタブに移動しても Busy の間だけ太字になることを確認します。起動直後にも一時的に Busy になることがあります。太字の間は長いファイル名の末尾が見切れやすくなります。
 
 JupyterLab 4.7.0 では、自動起動できずカーネルの選択が必要になった時点でイタリックになります。No Kernel を選ぶか Esc で閉じると、そのまま維持します。これは 4.7.0 の非公開の初期化結果を利用します。他の版や結果を取得できない場合は公開 API だけで判定し、初期化中のままなら通常表示を保ちます。
 

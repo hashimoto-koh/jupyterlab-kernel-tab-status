@@ -298,6 +298,61 @@ test('S02/S03: shared session, duplicate registration, closing one view and late
   assert.equal(notebooks.widgetAdded.size, 0);
 });
 
+test('Busy tracks shared views, disconnection, kernel loss and unloading', () => {
+  const doc = notebook();
+  const a = view(doc), b = view(doc);
+  const sc = doc.sessionContext;
+  const plain = 'jp-mod-dirty';
+  const bold = plain + ' jl-kernel-tab-status-busy';
+  sc.hasNoKernel = false;
+  sc.session = { kernel: { status: 'busy' } };
+  sc.kernelDisplayStatus = 'busy';
+  const notebooks = tracker(a);
+  const stop = watchNotebooks(notebooks);
+  notebooks.widgetAdded.emit(b);
+  assert.equal(a.title.className, bold);
+  assert.equal(b.title.className, bold);
+  sc.statusChanged.emit('idle'); // A stale notification must not clear Busy.
+  assert.equal(a.title.writes, 1);
+
+  sc.kernelDisplayStatus = 'disconnected';
+  sc.connectionStatusChanged.emit();
+  assert.equal(a.title.className, plain);
+  sc.kernelDisplayStatus = 'busy';
+  sc.connectionStatusChanged.emit();
+  assert.equal(a.title.className, bold);
+  a.close();
+  assert.equal(a.title.className, plain);
+  assert.equal(b.title.className, bold);
+
+  sc.kernelDisplayStatus = sc.session.kernel.status = 'dead';
+  sc.statusChanged.emit();
+  assert.equal(b.title.className, marked);
+  sc.session = { kernel: { status: 'busy' } };
+  sc.kernelDisplayStatus = 'busy';
+  sc.kernelChanged.emit();
+  assert.equal(b.title.className, bold);
+  sc.hasNoKernel = true;
+  sc.session = null;
+  sc.kernelDisplayStatus = 'unknown';
+  sc.sessionChanged.emit();
+  assert.equal(b.title.className, marked);
+  sc.hasNoKernel = false;
+  sc.session = { kernel: { status: 'busy' } };
+  sc.kernelDisplayStatus = 'busy';
+  sc.sessionChanged.emit();
+  assert.equal(b.title.className, bold);
+  sc.kernelDisplayStatus = sc.session.kernel.status = 'idle';
+  sc.statusChanged.emit();
+  assert.equal(b.title.className, plain);
+  sc.kernelDisplayStatus = sc.session.kernel.status = 'busy';
+  sc.statusChanged.emit();
+  assert.equal(b.title.className, bold);
+  stop();
+  assert.equal(b.title.className, plain);
+  checkSlots(b, 0);
+});
+
 test('S03: disposal and stop invalidate pending callbacks across reloads', async () => {
   for (const close of [true, false]) {
     const panel = view(notebook());

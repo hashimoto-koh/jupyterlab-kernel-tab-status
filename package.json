@@ -1,9 +1,9 @@
 {
   "name": "jupyterlab-kernel-tab-status",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "license": "BSD-3-Clause",
-  "description": "Italicize JupyterLab notebook tab labels when the kernel is absent or dead.",
+  "description": "Show busy kernels in bold and absent or dead kernels in italics on JupyterLab notebook tabs.",
   "main": "poc/index.js",
   "type": "module",
   "scripts": {

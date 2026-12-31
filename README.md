@@ -1,13 +1,16 @@
 # jupyterlab-kernel-tab-status
 
-See which notebooks have no usable kernel at a glance. This JupyterLab extension italicizes the filename on each affected notebook tab, including inactive tabs and multiple views of the same notebook.
+See which notebooks have a busy kernel or no usable kernel at a glance. This JupyterLab extension updates the filename on each notebook tab, including inactive tabs and multiple views of the same notebook.
 
 | Kernel state | Tab label |
 | --- | --- |
 | No Kernel or Dead | *example.ipynb* |
-| Idle, busy, starting, restarting, shutting down, or disconnected | example.ipynb (unchanged) |
+| Busy | **example.ipynb** |
+| Idle, starting, restarting, shutting down, or disconnected | example.ipynb (unchanged) |
 
-Only the font style of the filename changes. The extension leaves colors, icons, and other tabs alone. It never starts or stops a kernel.
+Only the filename's font style or weight changes. The extension leaves colors, icons, and other tabs alone. It never starts or stops a kernel.
+
+Bold follows the kernel's Busy status, which can also occur briefly during startup. Long filenames may show fewer characters while bold.
 
 ## Installation
 
@@ -47,8 +50,9 @@ jupyter labextension list
 ```
 
 1. Right-click a test notebook in the file browser and choose **Open With → Notebook (no kernel)**. The filename appears in italics.
-2. Start a kernel. The filename returns to its usual style.
-3. Switch to another tab and shut down the test kernel from the **Running** panel. The original tab becomes italic without needing to select it again.
+2. Start a kernel. Once it is idle, the filename returns to its usual style.
+3. Run a cell that takes a few seconds and switch to another tab. The filename stays bold while the kernel is busy and returns to its usual style when idle.
+4. Shut down the test kernel from the **Running** panel. The original tab becomes italic without needing to select it again.
 
 When a kernel stops outside JupyterLab, the tab updates once JupyterLab detects the change.
 

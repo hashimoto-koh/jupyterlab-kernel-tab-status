@@ -1,5 +1,17 @@
 # Notebook タブ装飾の検証記録
 
+## 2026-12-31　Busy の太字表示（v0.1.2）
+
+Busy の間だけ Notebook タブのラベルに `font-weight: bold` を適用する。以前の試験表の「Busy は通常表示」は変更前の仕様である。接続断などで古い Busy が残っても太字を維持しないよう、公開の `kernelDisplayStatus` を判定に使用する。
+
+JupyterLab 4.7.0、Python 3.11.15、ipykernel 7.4.0、Chrome 159 headless の専用環境に `python -m build` で作った wheel を入れ、Playwright で使い捨て Notebook の実カーネルとタブラベルを確認した。
+
+1. Python カーネルで `import time; time.sleep(0.7)` を実行した。Light のアクティブ・非アクティブ両方と Dark の非アクティブタブで、Idle → Busy → Idle に従って計算済みの太さは 400 → 700 → 400 になった。隣の No Kernel タブはイタリックを維持した。
+2. Busy の間に拡張を停止すると通常表示に戻り、再有効化で太字に戻った。再起動後の再実行でも太字になり、カーネル停止後は太字が解除されイタリックになった。下記 T01b の実機試験も再実施して合格した。
+3. `analysis_report_01.ipynb` のタブは 216 × 26 px で閉じるボタンの位置も変わらなかった。表示枠 164 px に対して文字幅は約 162 px から約 183 px に増え、太字では末尾が見切れた。
+
+`npm test` の模擬試験16件と `python -m unittest discover -s tests -v` の梱包試験2件が合格した。Busy からの接続断、Dead、セッション消失、同じ文書の複数ビューは今回の模擬試験で確認した。以前の実機試験の全経路は再実施していない。
+
 ## 2026-12-31　T01b の再検証（パッケージ化後）
 
 **JupyterLab 4.7.0 で合格。** 下記の Phase 2 当時の制約をこの版で改善した。自動起動の試行が終わって選択が必要になると、[SessionContext.initialize](https://github.com/jupyterlab/jupyterlab/blob/v4.7.0/packages/apputils/src/sessioncontext.tsx#L843-L859) は `ready` が未解決のまま、内部の `_initPromise.promise` を true で解決する。4.7.0 だけでこの結果を読み取り、最新の状態を再評価する。拡張から初期化を呼ばず、ダイアログやボタンも監視しない。
