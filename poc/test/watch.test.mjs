@@ -4,6 +4,8 @@ import { watchNotebooks } from '../watch.js';
 
 const marker = 'jl-kernel-tab-status-no-kernel';
 const marked = 'jp-mod-dirty ' + marker;
+const starting = 'jp-mod-dirty jl-kernel-tab-status-starting';
+const disconnected = 'jp-mod-dirty jl-kernel-tab-status-disconnected';
 class Signal extends Set {
   connect(slot) {
     if (this.has(slot)) return false;
@@ -95,11 +97,15 @@ test('T01b: a kernel choice can be required while ready remains pending', async 
   assert.equal(other.title.className, marked);
   sc.hasNoKernel = false;
   sc.kernelChanged.emit();
-  assert.equal(title.className, 'jp-mod-dirty');
-  assert.equal(other.title.className, 'jp-mod-dirty');
+  assert.equal(title.className, starting);
+  assert.equal(other.title.className, starting);
+  sc.session = { kernel: { status: 'unknown' } };
+  sc.kernelDisplayStatus = 'connecting';
+  sc.sessionChanged.emit();
   sc.resolve();
   await Promise.resolve();
-  assert.equal(title.writes, 4);
+  assert.equal(title.className, 'jp-mod-dirty');
+  assert.equal(title.writes, 5);
   unload();
   checkSlots(panel, 0);
 });
@@ -155,7 +161,7 @@ test('T01b: queued results respect current kernel state, disposal and stop', asy
     if (action === 'dispose') sc.disposed.emit();
     if (action === 'stop') stop();
     await Promise.resolve();
-    assert.equal(title.writes, 0);
+    assert.equal(title.className, action === 'start' ? starting : 'jp-mod-dirty');
     stop();
     checkSlots(panel, 0);
   }
@@ -265,8 +271,8 @@ test('S02/S03: shared session, duplicate registration, closing one view and late
   sc.session = { kernel: { status: 'unknown' } };
   sc.kernelDisplayStatus = 'disconnected';
   sc.connectionStatusChanged.emit();
-  assert.equal(a.title.className, 'jp-mod-dirty');
-  assert.equal(b.title.className, 'jp-mod-dirty');
+  assert.equal(a.title.className, disconnected);
+  assert.equal(b.title.className, disconnected);
   sc.session.kernel.status = 'dead';
   sc.statusChanged.emit();
   assert.equal(a.title.className, marked);
@@ -317,7 +323,7 @@ test('Busy tracks shared views, disconnection, kernel loss and unloading', () =>
 
   sc.kernelDisplayStatus = 'disconnected';
   sc.connectionStatusChanged.emit();
-  assert.equal(a.title.className, plain);
+  assert.equal(a.title.className, disconnected);
   sc.kernelDisplayStatus = 'busy';
   sc.connectionStatusChanged.emit();
   assert.equal(a.title.className, bold);
@@ -351,6 +357,51 @@ test('Busy tracks shared views, disconnection, kernel loss and unloading', () =>
   stop();
   assert.equal(b.title.className, plain);
   checkSlots(b, 0);
+});
+
+test('Input signals follow the current kernel, including shared views and reload', () => {
+  const doc = notebook();
+  const a = view(doc), b = view(doc);
+  const sc = doc.sessionContext;
+  const bold = 'jp-mod-dirty jl-kernel-tab-status-busy';
+  const waiting = 'jp-mod-dirty jl-kernel-tab-status-input';
+  const old = { status: 'busy', pendingInput: new Signal(), hasPendingInput: false };
+  sc.hasNoKernel = false;
+  sc.kernelDisplayStatus = 'busy';
+  sc.session = { kernel: old };
+  const stop = watchNotebooks(tracker(a, b));
+  assert.equal(old.pendingInput.size, 2);
+  assert.equal(a.title.className, bold);
+  old.hasPendingInput = true;
+  old.pendingInput.emit(true);
+  assert.equal(a.title.className, waiting);
+  assert.equal(b.title.className, waiting);
+  a.close();
+  assert.equal(old.pendingInput.size, 1);
+
+  const next = { status: 'busy', pendingInput: new Signal(), hasPendingInput: false };
+  sc.session.kernel = next;
+  sc.kernelChanged.emit();
+  assert.equal(old.pendingInput.size, 0);
+  assert.equal(b.title.className, bold);
+  next.hasPendingInput = true;
+  next.pendingInput.emit(true);
+  assert.equal(b.title.className, waiting);
+  stop();
+  assert.equal(next.pendingInput.size, 0);
+  assert.equal(b.title.className, 'jp-mod-dirty');
+  const unload = watchNotebooks(tracker(b));
+  assert.equal(b.title.className, waiting);
+  next.hasPendingInput = false;
+  next.pendingInput.emit(false);
+  assert.equal(b.title.className, bold);
+  sc.session = null;
+  sc.hasNoKernel = true;
+  sc.kernelDisplayStatus = 'unknown';
+  sc.sessionChanged.emit();
+  assert.equal(next.pendingInput.size, 0);
+  assert.equal(b.title.className, marked);
+  unload();
 });
 
 test('S03: disposal and stop invalidate pending callbacks across reloads', async () => {

@@ -1,9 +1,9 @@
 {
   "name": "jupyterlab-kernel-tab-status",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "license": "BSD-3-Clause",
-  "description": "Show busy kernels in bold and absent or dead kernels in italics on JupyterLab notebook tabs.",
+  "description": "Show kernel status on JupyterLab notebook tabs with emoji, bold text, and italics.",
   "main": "poc/index.js",
   "type": "module",
   "scripts": {

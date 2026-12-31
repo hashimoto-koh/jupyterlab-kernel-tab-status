@@ -4,6 +4,10 @@ import { css, tabClassName, tabMarker } from '../tabs.js';
 
 const noKernel = 'jl-kernel-tab-status-no-kernel';
 const busy = 'jl-kernel-tab-status-busy';
+const starting = 'jl-kernel-tab-status-starting';
+const restarting = 'jl-kernel-tab-status-restarting';
+const input = 'jl-kernel-tab-status-input';
+const disconnected = 'jl-kernel-tab-status-disconnected';
 
 test('S01: initialization, selection, startup, failure and ID reuse', () => {
   // [display, kernel status, hasNoKernel, startup finished, expected marker]
@@ -11,7 +15,8 @@ test('S01: initialization, selection, startup, failure and ID reuse', () => {
     ['initializing', undefined, true, false, ''],
     ['initializing', undefined, true, true, noKernel],
     ['unknown', undefined, true, false, noKernel],
-    ['initializing', undefined, false, true, ''],
+    ['initializing', undefined, false, false, starting],
+    ['initializing', undefined, false, true, starting],
     ['connecting', 'unknown', false, true, ''],
     ['unknown', undefined, true, true, noKernel],
     ['unknown', 'unknown', false, true, ''],
@@ -25,29 +30,35 @@ test('S01: initialization, selection, startup, failure and ID reuse', () => {
 });
 
 test('S01: disconnect, restart failure, death and session removal', () => {
-  for (const display of ['starting', 'restarting', 'terminating']) {
-    assert.equal(tabMarker(display, 'dead', false, true), '');
-    assert.equal(tabMarker(display, undefined, true, true), '');
+  for (const [display, expected] of [
+    ['starting', starting], ['restarting', restarting], ['terminating', '']
+  ]) {
+    assert.equal(tabMarker(display, 'dead', false, true), expected);
+    assert.equal(tabMarker(display, undefined, true, true), expected);
   }
-  assert.equal(tabMarker('autorestarting', 'restarting', false, true), '');
-  assert.equal(tabMarker('disconnected', 'unknown', false, true), '');
+  assert.equal(tabMarker('autorestarting', 'restarting', false, true), restarting);
+  assert.equal(tabMarker('disconnected', 'unknown', false, true), disconnected);
   assert.equal(tabMarker('dead', 'dead', false, true), noKernel);
   assert.equal(tabMarker('disconnected', 'dead', false, true), noKernel);
   assert.equal(tabMarker('initializing', undefined, true, true), noKernel);
   assert.equal(tabMarker('unknown', undefined, true, true), noKernel);
 });
 
-test('S01: busy follows the displayed status even before ready', () => {
+test('S01: input is shown only while the live kernel is busy', () => {
   assert.equal(tabMarker('busy', 'busy', false, false), busy);
-  for (const display of ['connecting', 'disconnected', 'starting', 'restarting',
-                         'autorestarting', 'terminating', 'unknown', 'idle']) {
-    assert.equal(tabMarker(display, 'busy', false, true), '', display);
+  assert.equal(tabMarker('busy', 'busy', false, true, true), input);
+  assert.equal(tabMarker('busy', 'busy', false, true, false), busy);
+  for (const display of ['connecting', 'terminating', 'unknown', 'idle']) {
+    assert.equal(tabMarker(display, 'busy', false, true, true), '', display);
   }
+  assert.equal(tabMarker('disconnected', 'busy', false, true, true), disconnected);
+  assert.equal(tabMarker('restarting', 'busy', false, true, true), restarting);
+  assert.equal(tabMarker('starting', 'busy', false, true, true), starting);
   assert.equal(tabMarker('busy', 'dead', false, true), noKernel);
 });
 
 test('S02: preserve unrelated classes and keep at most one marker', () => {
-  for (const marker of [noKernel, busy]) {
+  for (const marker of [noKernel, busy, starting, restarting, input, disconnected]) {
     const original = 'jp-mod-current  jp-mod-dirty ' + marker + '-other';
     assert.equal(tabClassName(original, ''), original);
     const marked = tabClassName(original, marker);
@@ -68,8 +79,15 @@ test('S02: preserve unrelated classes and keep at most one marker', () => {
   assert.equal(tabClassName(busy + ' extra ' + noKernel, ''), 'extra');
 });
 
-test('S02: only the notebook label font style and weight change', () => {
-  assert.equal(css.trim().replace(/\s+/g, ' '),
-    '#jp-main-dock-panel .lm-TabBar-tab.' + noKernel + ' .lm-TabBar-tabLabel { font-style: italic; } ' +
-    '#jp-main-dock-panel .lm-TabBar-tab.' + busy + ' .lm-TabBar-tabLabel { font-weight: bold; }');
+test('S02: only marked labels receive styles and emoji prefixes', () => {
+  const label = marker => '#jp-main-dock-panel .lm-TabBar-tab.' + marker + ' .lm-TabBar-tabLabel';
+  const rules = css.trim().replace(/\s+/g, ' ');
+  assert.ok(rules.includes(label(noKernel) + ' { font-style: italic; }'));
+  assert.ok(rules.includes(label(busy) + ', ' + label(input) + ' { font-weight: bold; }'));
+  for (const [marker, emoji] of [
+    [starting, '🚀'], [restarting, '🔄'], [input, '⌨️'], [disconnected, '🔌']
+  ]) {
+    assert.ok(rules.includes(label(marker) + '::before { content: "' + emoji + '";'));
+  }
+  assert.equal(rules.match(/{/g).length, 6);
 });

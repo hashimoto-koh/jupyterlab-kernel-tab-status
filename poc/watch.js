@@ -42,13 +42,22 @@ export function watchNotebooks(tracker, labVersion) {
     const sc = panel.sessionContext;
     if (sc.isDisposed) return;
     let initialized = false;
+    let inputSignal;
     const cleanup = [];
 
     function update() {
       if (stopped || panels.get(panel) !== remove || panel.isDisposed ||
           sc.isDisposed || panel.sessionContext !== sc) return;
+      // Input requests and replies can both occur without leaving Busy.
+      const kernel = sc.session?.kernel;
+      if (inputSignal !== kernel?.pendingInput) {
+        inputSignal?.disconnect(update);
+        inputSignal = kernel?.pendingInput;
+        inputSignal?.connect(update);
+      }
       decorate(panel.title, tabMarker(
-        sc.kernelDisplayStatus, sc.session?.kernel?.status, sc.hasNoKernel, initialized
+        sc.kernelDisplayStatus, kernel?.status, sc.hasNoKernel, initialized,
+        kernel?.hasPendingInput
       ));
     }
 
@@ -64,6 +73,7 @@ export function watchNotebooks(tracker, labVersion) {
     }
 
     panels.set(panel, remove);
+    cleanup.push(() => inputSignal?.disconnect(update));
     connect(panel.disposed, remove);
     connect(sc.disposed, remove);
     connect(sc.sessionChanged, update);

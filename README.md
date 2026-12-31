@@ -1,16 +1,20 @@
 # jupyterlab-kernel-tab-status
 
-See which notebooks have a busy kernel or no usable kernel at a glance. This JupyterLab extension updates the filename on each notebook tab, including inactive tabs and multiple views of the same notebook.
+Check kernel status at a glance on JupyterLab notebook tabs, including inactive tabs and multiple views of the same notebook.
 
 | Kernel state | Tab label |
 | --- | --- |
-| No Kernel or Dead | *example.ipynb* |
+| Starting | 🚀 example.ipynb |
+| Restarting or auto-restarting | 🔄 example.ipynb |
 | Busy | **example.ipynb** |
-| Idle, starting, restarting, shutting down, or disconnected | example.ipynb (unchanged) |
+| Busy and waiting for input | ⌨️ **example.ipynb** |
+| Disconnected | 🔌 example.ipynb |
+| No Kernel or Dead | *example.ipynb* |
+| Idle, connecting, shutting down, or unknown | example.ipynb (unchanged) |
 
-Only the filename's font style or weight changes. The extension leaves colors, icons, and other tabs alone. It never starts or stops a kernel.
+The extension adds emoji before the displayed filename using CSS. It preserves the filename, tab title, notebook icon, and other tabs. It never starts or stops a kernel.
 
-Bold follows the kernel's Busy status, which can also occur briefly during startup. Long filenames may show fewer characters while bold.
+The indicators follow JupyterLab's current state. Startup and restart icons can be brief. A kernel can also be busy during startup. Emoji appearance depends on your fonts, and long filenames may show fewer characters with an emoji or bold text.
 
 ## Installation
 
@@ -50,13 +54,14 @@ jupyter labextension list
 ```
 
 1. Right-click a test notebook in the file browser and choose **Open With → Notebook (no kernel)**. The filename appears in italics.
-2. Start a kernel. Once it is idle, the filename returns to its usual style.
+2. Start a kernel. Look for 🚀 during startup and the usual filename once the kernel is idle.
 3. Run a cell that takes a few seconds and switch to another tab. The filename stays bold while the kernel is busy and returns to its usual style when idle.
-4. Shut down the test kernel from the **Running** panel. The original tab becomes italic without needing to select it again.
+4. With a Python kernel, run `input("Name: ")`. Look for ⌨️ on the bold tab. Enter a response and check that the indicator disappears.
+5. Shut down the test kernel from the **Running** panel. The original tab becomes italic without needing to select it again.
 
 When a kernel stops outside JupyterLab, the tab updates once JupyterLab detects the change.
 
-**Kernel selection at startup.** On JupyterLab 4.7.0, the filename becomes italic when automatic startup ends without a kernel and JupyterLab prompts you to choose one. Choosing **No Kernel** or pressing **Esc** keeps the italics. Starting a kernel restores the usual style.
+**Kernel selection at startup.** On JupyterLab 4.7.0, the filename becomes italic when automatic startup ends without a kernel and JupyterLab prompts you to choose one. Choosing **No Kernel** or pressing **Esc** keeps the italics. Starting a kernel clears the italics.
 
 This behavior relies on a private initialization result in JupyterLab 4.7.0. On other versions, or if that result is unavailable, the extension uses the public session state alone. The filename may then keep its usual style after **No Kernel** if JupyterLab still reports that the session is initializing.
 
