@@ -1,0 +1,257 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { watchNotebooks } from '../watch.js';
+
+const marker = 'jl-kernel-tab-status-no-kernel';
+const marked = 'jp-mod-dirty ' + marker;
+class Signal extends Set {
+  connect(slot) {
+    if (this.has(slot)) return false;
+    this.add(slot);
+    return true;
+  }
+  disconnect(slot) {
+    return this.delete(slot);
+  }
+  emit(value) {
+    for (const slot of this) slot(null, value);
+  }
+}
+
+function notebook() {
+  const sc = {
+    ...Promise.withResolvers(), kernelDisplayStatus: 'initializing', hasNoKernel: true,
+    sessionChanged: new Signal(), kernelChanged: new Signal(), disposed: new Signal(),
+    statusChanged: new Signal(), connectionStatusChanged: new Signal(),
+    kernelPreferenceChanged: new Signal(), kernelPreference: {},
+    initialize() { assert.fail('The plugin must not start initialization'); }
+  };
+  sc.ready = sc.promise;
+  const context = { ...Promise.withResolvers(), isReady: false };
+  context.ready = context.promise;
+  return { sessionContext: sc, context };
+}
+
+function view(notebook) {
+  let classes = 'jp-mod-dirty';
+  const title = {
+    writes: 0,
+    get className() { return classes; },
+    set className(value) { this.writes++; classes = value; }
+  };
+  return {
+    ...notebook, title, disposed: new Signal(),
+    close() { this.isDisposed = true; this.disposed.emit(); }
+  };
+}
+
+function tracker(...panels) {
+  return {
+    widgetAdded: new Signal(),
+    forEach(add) {
+      assert.equal(this.widgetAdded.size, 1);
+      panels.forEach(add);
+    }
+  };
+}
+
+function checkSlots(panel, count) {
+  for (const [name, signal] of Object.entries(panel.sessionContext)) {
+    if (signal instanceof Signal) assert.equal(signal.size, count, name);
+  }
+  assert.equal(panel.disposed.size, count && !panel.isDisposed ? 1 : 0);
+}
+
+const otherSheet = {};
+test.beforeEach(() => {
+  globalThis.document = { adoptedStyleSheets: [otherSheet] };
+  globalThis.CSSStyleSheet = class {
+    replaceSync(text) { this.text = text; }
+  };
+});
+test.afterEach(() => {
+  assert.deepEqual(document.adoptedStyleSheets, [otherSheet]);
+  delete globalThis.CSSStyleSheet;
+  delete globalThis.document;
+});
+
+test('S03: matching preferences never imply session readiness', async () => {
+  for (const locked of [true, false]) {
+    for (const preset of [true, false]) {
+      const panel = view(notebook());
+      const { context, sessionContext: sc, title } = panel;
+      const model = context.model = {
+        defaultKernelName: 'python3', defaultKernelLanguage: 'python',
+        getMetadata: key => key === 'kernel_lock' && locked
+      };
+      const setPreferences = () => {
+        context.isReady = true;
+        sc.kernelPreference = { name: 'python3', language: 'python', locked };
+      };
+      const matches = () => context.isReady &&
+        sc.kernelPreference.name === model.defaultKernelName &&
+        sc.kernelPreference.language === model.defaultKernelLanguage &&
+        sc.kernelPreference.locked === model.getMetadata('kernel_lock');
+      if (preset) setPreferences();
+      const stop = watchNotebooks(tracker(panel));
+      assert.equal(matches(), preset);
+      if (!preset) {
+        assert.equal(sc.kernelPreference.locked, undefined);
+        setPreferences();
+        sc.kernelPreferenceChanged.emit();
+      }
+      context.resolve();
+      await Promise.resolve();
+      assert.equal(matches(), true);
+      assert.equal(title.writes, 0);
+      sc.ready.then(() => { sc.isReady = true; });
+      sc.resolve();
+      await Promise.resolve();
+      assert.equal(title.className, marked);
+      sc.isReady = false;
+      sc.statusChanged.emit();
+      assert.equal(title.writes, 1);
+      stop();
+      checkSlots(panel, 0);
+    }
+  }
+});
+
+test('S03: document readiness alone does not trigger a kernel status check', async () => {
+  const panel = view(notebook());
+  const { context, sessionContext: sc, title } = panel;
+  let reads = 0;
+  Object.defineProperty(sc, 'kernelDisplayStatus', {
+    get() {
+      reads++;
+      return 'initializing';
+    }
+  });
+  const stop = watchNotebooks(tracker(panel));
+  try {
+    const initialReads = reads;
+    assert.ok(initialReads > 0);
+    context.isReady = true;
+    context.resolve();
+    await Promise.resolve();
+    assert.equal(reads, initialReads);
+    assert.equal(title.writes, 0);
+
+    sc.resolve();
+    await Promise.resolve();
+    assert.equal(title.className, marked);
+  } finally {
+    stop();
+  }
+});
+
+test('S03: queued preferences use the latest state, rejected ready is not completion', async () => {
+  const panel = view(notebook());
+  const { sessionContext: sc, title } = panel;
+  const stop = watchNotebooks(tracker(panel));
+  sc.reject(new Error('initialization failed'));
+  await Promise.resolve();
+  assert.equal(title.writes, 0);
+  sc.kernelPreferenceChanged.emit();
+  sc.kernelDisplayStatus = 'unknown';
+  assert.equal(title.writes, 0);
+  await Promise.resolve();
+  assert.equal(title.className, marked);
+  stop();
+});
+
+test('S02/S03: shared session, duplicate registration, closing one view and late signals', () => {
+  const doc = notebook();
+  const a = view(doc), b = view(doc);
+  const sc = doc.sessionContext;
+  sc.kernelDisplayStatus = 'unknown';
+  const notebooks = tracker(a);
+  const stop = watchNotebooks(notebooks);
+  assert.equal(a.title.className, marked);
+  notebooks.widgetAdded.emit(a);
+  checkSlots(a, 1);
+  notebooks.widgetAdded.emit(b);
+  checkSlots(b, 2);
+  assert.equal(b.title.className, marked);
+  assert.equal(document.adoptedStyleSheets.length, 2);
+
+  sc.hasNoKernel = false;
+  sc.session = { kernel: { status: 'unknown' } };
+  sc.kernelDisplayStatus = 'disconnected';
+  sc.connectionStatusChanged.emit();
+  assert.equal(a.title.className, 'jp-mod-dirty');
+  assert.equal(b.title.className, 'jp-mod-dirty');
+  sc.session.kernel.status = 'dead';
+  sc.statusChanged.emit();
+  assert.equal(a.title.className, marked);
+  assert.equal(b.title.className, marked);
+  const old = sc.session.kernel;
+  sc.session = null;
+  sc.hasNoKernel = true;
+  sc.kernelDisplayStatus = 'unknown';
+  sc.sessionChanged.emit();
+  assert.equal(a.title.writes, 3);
+  assert.equal(b.title.writes, 3);
+
+  a.close();
+  notebooks.widgetAdded.emit(a);
+  checkSlots(a, 1);
+  assert.equal(a.title.className, 'jp-mod-dirty');
+  b.title.className += ' other';
+  sc.session = { kernel: { status: 'idle' } };
+  sc.kernelDisplayStatus = 'idle';
+  sc.hasNoKernel = false;
+  sc.kernelChanged.emit({ oldValue: old });
+  sc.statusChanged.emit('dead');
+  assert.equal(b.title.className, 'jp-mod-dirty other');
+  assert.equal(a.title.writes, 4);
+  sc.disposed.emit();
+  checkSlots(b, 0);
+  stop();
+  stop();
+  assert.equal(notebooks.widgetAdded.size, 0);
+});
+
+test('S03: disposal and stop invalidate pending callbacks across reloads', async () => {
+  for (const close of [true, false]) {
+    const panel = view(notebook());
+    const { sessionContext: sc, context, title } = panel;
+    const notebooks = tracker(panel);
+    const stop = watchNotebooks(notebooks);
+    const [oldSlot] = sc.statusChanged;
+    sc.kernelPreferenceChanged.emit();
+    if (close) panel.close();
+    stop();
+    checkSlots(panel, 0);
+    assert.equal(notebooks.widgetAdded.size, 0);
+    const next = notebook();
+    const replacement = close ? view(next) : Object.assign(panel, next);
+    const unload = watchNotebooks(tracker(replacement));
+    sc.kernelDisplayStatus = 'unknown';
+    oldSlot();
+    context.resolve();
+    sc.resolve();
+    await Promise.resolve();
+    assert.equal(title.writes, 0);
+    next.sessionContext.resolve();
+    await Promise.resolve();
+    assert.equal(replacement.title.className, marked);
+    unload();
+    assert.equal(replacement.title.className, 'jp-mod-dirty');
+    checkSlots(replacement, 0);
+  }
+});
+
+test('S03: startup failure rolls back subscriptions, classes and sheet', () => {
+  const panel = view(notebook());
+  panel.sessionContext.kernelDisplayStatus = 'unknown';
+  const notebooks = tracker(panel);
+  notebooks.forEach = add => {
+    add(panel);
+    throw new Error('interrupted');
+  };
+  assert.throws(() => watchNotebooks(notebooks), /interrupted/);
+  assert.equal(notebooks.widgetAdded.size, 0);
+  checkSlots(panel, 0);
+  assert.equal(panel.title.className, 'jp-mod-dirty');
+});

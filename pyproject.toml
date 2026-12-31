@@ -1,0 +1,40 @@
+[build-system]
+requires = ["hatchling>=1.33,<2", "hatch-jupyter-builder>=0.10,<1", "jupyter-builder>=1.4,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "jupyterlab-kernel-tab-status"
+version = "0.1.0"
+description = "Italicize JupyterLab notebook tab labels when the kernel is absent or dead."
+readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = ["jupyterlab>=4.7.0,<4.8"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "/README.md",
+  "/install.json",
+  "/package.json",
+  "/package-lock.json",
+  "/poc/index.js",
+  "/poc/tabs.js",
+  "/poc/watch.js",
+  "/poc/test/*.test.mjs",
+  "/tests/test_distribution.py",
+  "/poc/README.md",
+  "/poc/VERIFICATION.md",
+]
+
+[tool.hatch.build.targets.wheel]
+bypass-selection = true
+artifacts = ["/share/jupyter/labextensions/jupyterlab-kernel-tab-status/**"]
+
+[tool.hatch.build.targets.wheel.shared-data]
+"build/labextension" = "share/jupyter/labextensions/jupyterlab-kernel-tab-status"
+"install.json" = "share/jupyter/labextensions/jupyterlab-kernel-tab-status/install.json"
+
+[tool.hatch.build.targets.wheel.hooks.jupyter-builder]
+build-function = "hatch_jupyter_builder.npm_builder"
+ensured-targets = ["build/labextension/package.json"]

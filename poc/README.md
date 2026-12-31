@@ -1,0 +1,32 @@
+# Notebook タブのカーネル状態表示（PoC）
+
+JupyterLab 4.7.0 と Plugin Playground 1.0.0 用のフロントエンドプラグインです。メイン作業領域の Notebook で、No Kernel または Dead のときだけタブのファイル名をイタリックにします。単なる接続断や起動中は通常表示を保ちます。
+
+## 読み込み
+
+1. [検証記録の環境と実行方法](VERIFICATION.md#環境と実行方法)に従い、専用サーバーのルート内に `poc/` を複製します。開発者コンソールから停止する場合は、専用サーバーの起動時に `--expose-app-in-browser` を指定します。
+2. 先に Phase 0 の観測版を停止します。両方のプラグインは同じクラスを使用するため、同時に有効にしないでください。
+3. `poc/index.js` をテキストエディターで開きます。同じディレクトリに `tabs.js` と `watch.js` が必要です。`phase0/` と `test/` は実行には不要です。
+4. エディターを選択し、Plugin Playground の Load as Extension（`plugin-playground:load-as-extension`）を実行します。既に開いている Notebook と、これから開く Notebook の両方に適用されます。
+
+使い捨ての Notebook を Open With → Notebook (no kernel) で開き、別のタブを選択してもイタリックが続くことを確認します。カーネルを起動すると通常表示に戻ります。起動時の選択ダイアログで No Kernel を選ぶ経路では、初期化完了を検出できず通常表示が続く場合があります。
+
+## 停止と再ロード
+
+専用ブラウザーの開発者コンソールで、次のコマンドを実行します。停止すると監視を解除し、独自のクラスとスタイルを取り除きます。Notebook やカーネルはそのままです。
+
+```js
+await window.jupyterapp.deactivatePlugin('jupyterlab-kernel-tab-status:plugin')
+```
+
+再ロードするには変更を保存し、再び `poc/index.js` を選択して Load as Extension を実行します。有効な状態で再実行する場合も同じ手順です。Phase 0 の観測版を停止する場合の ID は `jupyterlab-kernel-tab-status:phase0` です。
+
+## 模擬試験
+
+リポジトリルートで実行します。Node.js 24.22.3 の標準機能のみを使います。
+
+```sh
+node --test poc/test/*.test.mjs
+```
+
+状態判定とクラス更新は `tabs.js`、監視とスタイルの着脱は `watch.js` を直接テストします。実機での確認結果は[検証記録](VERIFICATION.md)に分けて記載しています。

@@ -1,0 +1,35 @@
+# JavaScript dependencies and build output
+node_modules/
+lib/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.eslintcache
+.yarn/cache/
+.yarn/unplugged/
+.yarn/install-state.gz
+.pnp.*
+
+# Jupyter and Python
+.ipynb_checkpoints/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local test output
+playwright-report/
+test-results/
+
+# Temporary files and editor backups
+*.log
+*.tmp
+*.swp
+*.swo
+*~
+.DS_Store
