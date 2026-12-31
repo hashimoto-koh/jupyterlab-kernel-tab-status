@@ -1,5 +1,21 @@
 # Notebook タブ装飾の検証記録
 
+## 2026-12-31　T01b の再検証（パッケージ化後）
+
+**JupyterLab 4.7.0 で合格。** 下記の Phase 2 当時の制約をこの版で改善した。自動起動の試行が終わって選択が必要になると、[SessionContext.initialize](https://github.com/jupyterlab/jupyterlab/blob/v4.7.0/packages/apputils/src/sessioncontext.tsx#L843-L859) は `ready` が未解決のまま、内部の `_initPromise.promise` を true で解決する。4.7.0 だけでこの結果を読み取り、最新の状態を再評価する。拡張から初期化を呼ばず、ダイアログやボタンも監視しない。
+
+Python 3.11.15、JupyterLab 4.7.0、ipykernel 7.4.0、Chrome 159 headless の専用環境で、`python -m build` で生成した wheel をインストールした。Plugin Playground は未導入。Playwright で実際のタブラベルのクラスと計算済みの `font-style`、セッションの起動要求を確認した。
+
+| 再現手順 | 結果 |
+| --- | --- |
+| 存在しない名前と言語の kernelspec を指定した使い捨て Notebook を開く。別々の試行で No Kernel ボタン、一覧の No Kernel → Select、Esc を試す | いずれも表示中から閉じた後までイタリック。`initializing`、`isReady=false`、`hasNoKernel=true` は変化しない |
+| 同じ条件の2冊を同時に開く。別の試行で存在しないカーネルを固定する | 2冊ともイタリック。固定時の Kernel Unavailable でもイタリック |
+| 選択画面で Python 3 を選ぶ。別の試行で No Kernel を選んでから Python 3 を起動する | 起動時に通常表示に戻り、停止でイタリックに戻る。後者のカーネルで 6 × 7 = 42 |
+| Python 3 を自動起動する。別の試行でチェックポイント取得を保留して文書を閉じる | 自動起動中は独自クラスの付与なし。閉じた文書の起動要求は0件 |
+| No Kernel 選択後に拡張を停止・再有効化する | 停止で通常表示に戻り、再有効化でイタリック。非アクティブなタブにも反映 |
+
+`npm test` の模擬試験13件と `python -m unittest discover -s tests -v` の梱包試験2件が合格。4.7.0 以外で内部情報を参照しないこと、情報の欠落・型不一致・取得例外・拒否・想定外の値で従来の公開 API による判定を続けることは模擬試験で確認した。他の JupyterLab 版での実機試験と下記の全経路の再試験は実施していない。
+
 ## 2026-12-31　Phase 2 の実機試験と受け入れ
 
 **標準構成での PoC の受け入れ判定は維持する。** 実機23項目のうち、21項目は合格、T01b は既知の制約、T05b は失敗時のみ合格で成功時は未検証。T05b を2経路に分けた計24経路の内訳は、合格22、既知の制約1、未検証1、不合格0。Phase 2 当時の模擬試験 S01〜S03 は8件すべて合格した。実機試験には Phase 1 と同じ PoC 本体を使用した。

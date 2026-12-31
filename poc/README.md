@@ -9,7 +9,9 @@ JupyterLab 4.7.0 と Plugin Playground 1.0.0 用のフロントエンドプラ�
 3. `poc/index.js` をテキストエディターで開きます。同じディレクトリに `tabs.js` と `watch.js` が必要です。`phase0/` と `test/` は実行には不要です。
 4. エディターを選択し、Plugin Playground の Load as Extension（`plugin-playground:load-as-extension`）を実行します。既に開いている Notebook と、これから開く Notebook の両方に適用されます。
 
-使い捨ての Notebook を Open With → Notebook (no kernel) で開き、別のタブを選択してもイタリックが続くことを確認します。カーネルを起動すると通常表示に戻ります。起動時の選択ダイアログで No Kernel を選ぶ経路では、初期化完了を検出できず通常表示が続く場合があります。
+使い捨ての Notebook を Open With → Notebook (no kernel) で開き、別のタブを選択してもイタリックが続くことを確認します。カーネルを起動すると通常表示に戻ります。
+
+JupyterLab 4.7.0 では、自動起動できずカーネルの選択が必要になった時点でイタリックになります。No Kernel を選ぶか Esc で閉じると、そのまま維持します。これは 4.7.0 の非公開の初期化結果を利用します。他の版や結果を取得できない場合は公開 API だけで判定し、初期化中のままなら通常表示を保ちます。
 
 ## 停止と再ロード
 

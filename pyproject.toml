@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "jupyterlab-kernel-tab-status"
-version = "0.1.0"
+version = "0.1.1"
 description = "Italicize JupyterLab notebook tab labels when the kernel is absent or dead."
 readme = "README.md"
 license = "BSD-3-Clause"

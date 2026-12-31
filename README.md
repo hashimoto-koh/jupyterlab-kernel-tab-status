@@ -52,7 +52,9 @@ jupyter labextension list
 
 When a kernel stops outside JupyterLab, the tab updates once JupyterLab detects the change.
 
-**Known limitation.** If JupyterLab cannot start a kernel automatically and prompts you to select one, choosing **No Kernel** may leave the session in the initializing state. The tab keeps its usual style until JupyterLab confirms the session state.
+**Kernel selection at startup.** On JupyterLab 4.7.0, the filename becomes italic when automatic startup ends without a kernel and JupyterLab prompts you to choose one. Choosing **No Kernel** or pressing **Esc** keeps the italics. Starting a kernel restores the usual style.
+
+This behavior relies on a private initialization result in JupyterLab 4.7.0. On other versions, or if that result is unavailable, the extension uses the public session state alone. The filename may then keep its usual style after **No Kernel** if JupyterLab still reports that the session is initializing.
 
 ## Uninstall
 

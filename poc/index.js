@@ -8,7 +8,7 @@ export default {
   requires: [INotebookTracker],
   activate(app, tracker) {
     stop?.();
-    stop = watchNotebooks(tracker);
+    stop = watchNotebooks(tracker, app.version);
   },
   deactivate() {
     stop?.();

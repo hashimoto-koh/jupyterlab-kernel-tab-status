@@ -75,6 +75,92 @@ test.afterEach(() => {
   delete globalThis.document;
 });
 
+test('T01b: a kernel choice can be required while ready remains pending', async () => {
+  const doc = notebook();
+  const panel = view(doc);
+  const { sessionContext: sc, title } = panel;
+  sc._initPromise = Promise.withResolvers();
+  const stop = watchNotebooks(tracker(panel), '4.7.0');
+  assert.equal(title.writes, 0);
+  sc._initPromise.resolve(true);
+  await Promise.resolve();
+  assert.equal(title.className, marked);
+
+  // A second view opened after dismissal sees the same settled result.
+  stop();
+  const other = view(doc);
+  const unload = watchNotebooks(tracker(panel, other), '4.7.0');
+  await Promise.resolve();
+  assert.equal(title.className, marked);
+  assert.equal(other.title.className, marked);
+  sc.hasNoKernel = false;
+  sc.kernelChanged.emit();
+  assert.equal(title.className, 'jp-mod-dirty');
+  assert.equal(other.title.className, 'jp-mod-dirty');
+  sc.resolve();
+  await Promise.resolve();
+  assert.equal(title.writes, 4);
+  unload();
+  checkSlots(panel, 0);
+});
+
+test('T01b: other versions never read the private initialization result', async () => {
+  for (const version of [undefined, 'unknown', '4.7.0rc1', '4.7.1', '4.8.0']) {
+    const panel = view(notebook());
+    const { sessionContext: sc, title } = panel;
+    let reads = 0;
+    Object.defineProperty(sc, '_initPromise', {
+      get() { reads++; return { promise: Promise.resolve(true) }; }
+    });
+    const stop = watchNotebooks(tracker(panel), version);
+    await Promise.resolve();
+    assert.equal(reads, 0);
+    assert.equal(title.writes, 0);
+    sc.resolve();
+    await Promise.resolve();
+    assert.equal(title.className, marked);
+    stop();
+  }
+});
+
+test('T01b: missing or invalid private results leave the public ready path intact', async () => {
+  for (const result of [
+    undefined, {}, { get promise() { throw new Error('unavailable'); } },
+    { promise: { then(resolve) { resolve(true); } } },
+    { promise: Promise.resolve(false) }, { promise: Promise.resolve('true') },
+    { promise: Promise.reject(new Error('failed')) }
+  ]) {
+    const panel = view(notebook());
+    const { sessionContext: sc, title } = panel;
+    sc._initPromise = result;
+    const stop = watchNotebooks(tracker(panel), '4.7.0');
+    await Promise.resolve();
+    assert.equal(title.writes, 0);
+    sc.resolve();
+    await Promise.resolve();
+    assert.equal(title.className, marked);
+    stop();
+    checkSlots(panel, 0);
+  }
+});
+
+test('T01b: queued results respect current kernel state, disposal and stop', async () => {
+  for (const action of ['start', 'close', 'dispose', 'stop']) {
+    const panel = view(notebook());
+    const { sessionContext: sc, title } = panel;
+    sc._initPromise = { promise: Promise.resolve(true) };
+    const stop = watchNotebooks(tracker(panel), '4.7.0');
+    if (action === 'start') sc.hasNoKernel = false;
+    if (action === 'close') panel.close();
+    if (action === 'dispose') sc.disposed.emit();
+    if (action === 'stop') stop();
+    await Promise.resolve();
+    assert.equal(title.writes, 0);
+    stop();
+    checkSlots(panel, 0);
+  }
+});
+
 test('S03: matching preferences never imply session readiness', async () => {
   for (const locked of [true, false]) {
     for (const preset of [true, false]) {

@@ -1,6 +1,6 @@
 {
   "name": "jupyterlab-kernel-tab-status",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "license": "BSD-3-Clause",
   "description": "Italicize JupyterLab notebook tab labels when the kernel is absent or dead.",

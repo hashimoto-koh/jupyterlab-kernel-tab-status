@@ -6,15 +6,31 @@ function decorate(title, italic) {
   if (next !== current) title.className = next;
 }
 
-// A pending ready promise can outlive the panel. Release its callback on close.
-function onReady(promise, callback) {
-  promise.then(() => callback?.(), () => {});
+// Initialization promises can outlive the panel. Release callbacks on close.
+function onResolved(promise, callback) {
+  promise.then(value => callback?.(value), () => {});
   return () => {
     callback = null;
   };
 }
 
-export function watchNotebooks(tracker) {
+// In JupyterLab 4.7.0, ready stays pending when startup requires a choice.
+// Observe the existing result only. Calling initialize() can start a kernel.
+function onSelectionRequired(sc, labVersion, callback) {
+  if (labVersion !== '4.7.0') return;
+  try {
+    const result = sc._initPromise?.promise;
+    if (result instanceof Promise) {
+      return onResolved(result, needsSelection => {
+        if (needsSelection === true) callback();
+      });
+    }
+  } catch {
+    // A different session context may not expose this private promise.
+  }
+}
+
+export function watchNotebooks(tracker, labVersion) {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(css);
   document.adoptedStyleSheets.push(sheet);
@@ -54,13 +70,15 @@ export function watchNotebooks(tracker) {
     connect(sc.kernelChanged, update);
     connect(sc.statusChanged, update);
     connect(sc.connectionStatusChanged, update);
-    // Preferences may change synchronously during document setup. Only
-    // sessionContext.ready confirms completion. Never initiate a session here.
+    // Preferences may change synchronously during document setup.
     connect(sc.kernelPreferenceChanged, () => queueMicrotask(update));
-    cleanup.push(onReady(sc.ready, () => {
+    function startupFinished() {
       initialized = true;
       update();
-    }));
+    }
+    cleanup.push(onResolved(sc.ready, startupFinished));
+    const releaseSelection = onSelectionRequired(sc, labVersion, startupFinished);
+    if (releaseSelection) cleanup.push(releaseSelection);
     update();
   }
 
