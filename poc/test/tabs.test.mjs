@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { css, tabClassName, tabMarker } from '../tabs.js';
+import { readFileSync } from 'node:fs';
+import {
+  appearanceWithDefaults, decoration, defaults, states, tabClassName, tabMarker, tabStyles
+} from '../tabs.js';
 
+const idle = 'jl-kernel-tab-status-idle';
 const noKernel = 'jl-kernel-tab-status-no-kernel';
 const busy = 'jl-kernel-tab-status-busy';
 const starting = 'jl-kernel-tab-status-starting';
@@ -58,7 +62,7 @@ test('S01: input is shown only while the live kernel is busy', () => {
 });
 
 test('S02: preserve unrelated classes and keep at most one marker', () => {
-  for (const marker of [noKernel, busy, starting, restarting, input, disconnected]) {
+  for (const marker of [noKernel, busy, starting, restarting, input, disconnected, idle]) {
     const original = 'jp-mod-current  jp-mod-dirty ' + marker + '-other';
     assert.equal(tabClassName(original, ''), original);
     const marked = tabClassName(original, marker);
@@ -81,13 +85,60 @@ test('S02: preserve unrelated classes and keep at most one marker', () => {
 
 test('S02: only marked labels receive styles and emoji prefixes', () => {
   const label = marker => '#jp-main-dock-panel .lm-TabBar-tab.' + marker + ' .lm-TabBar-tabLabel';
-  const rules = css.trim().replace(/\s+/g, ' ');
+  const rules = tabStyles(defaults).css.trim().replace(/\s+/g, ' ');
   assert.ok(rules.includes(label(noKernel) + ' { font-style: italic; }'));
-  assert.ok(rules.includes(label(busy) + ', ' + label(input) + ' { font-weight: bold; }'));
+  for (const marker of [busy, input]) {
+    assert.ok(rules.includes(label(marker) + ' { font-weight: bold; }'));
+  }
   for (const [marker, emoji] of [
     [starting, '🚀'], [restarting, '🔄'], [input, '⌨️'], [disconnected, '🔌']
   ]) {
     assert.ok(rules.includes(label(marker) + '::before { content: "' + emoji + '";'));
   }
-  assert.equal(rules.match(/{/g).length, 6);
+  assert.equal(rules.match(/{/g).length, 7);
+});
+
+test('settings schema and Playground share the same initial appearance', () => {
+  const schema = JSON.parse(readFileSync(new URL('../../schema/plugin.json', import.meta.url)));
+  const properties = schema.properties.appearance.properties;
+  assert.deepEqual(Object.fromEntries(Object.entries(properties)
+    .map(([key, value]) => [key, value.default])), defaults);
+  assert.deepEqual(appearanceWithDefaults(), defaults);
+});
+
+test('settings combine decorations for preview and tab without changing other rows', () => {
+  const appearance = appearanceWithDefaults({
+    noKernel: { icon: true, bold: true, underline: true, strikethrough: true },
+    busy: { icon: true },
+    idle: { enabled: true, icon: true }
+  });
+  const styles = tabStyles(appearance);
+  const preview = decoration(appearance, states.find(state => state.key === 'noKernel'));
+  assert.deepEqual(preview, {
+    prefix: '🚫',
+    style: { fontStyle: 'italic', fontWeight: 'bold', textDecorationLine: 'underline line-through' }
+  });
+  assert.match(styles.css, /font-style: italic; font-weight: bold; text-decoration-line: underline line-through;/);
+  for (const icon of ['🚫', '⏳', '💤']) assert.ok(styles.css.includes('content: "' + icon + '"'));
+  assert.equal(tabMarker('idle', 'idle', false, true, false, styles), idle);
+  assert.equal(tabMarker('unknown', 'idle', false, true, false, styles), '');
+  assert.deepEqual(appearance.starting, defaults.starting);
+  assert.equal(defaults.noKernel.icon, undefined);
+});
+
+test('disabled and undecorated states leave no marker or fallback styling', () => {
+  const appearance = appearanceWithDefaults({
+    input: { enabled: false }, starting: { icon: false }, idle: { enabled: true }
+  });
+  const styles = tabStyles(appearance);
+  assert.equal(tabMarker('busy', 'busy', false, true, true, styles), '');
+  assert.equal(tabMarker('busy', 'busy', false, true, false, styles), busy);
+  assert.equal(tabMarker('starting', undefined, true, false, false, styles), '');
+  assert.equal(tabMarker('idle', 'idle', false, true, false, styles), '');
+  assert.ok(!styles.css.includes(input));
+  appearance.enabled = false;
+  assert.equal(tabStyles(appearance).css, '');
+  for (const state of states) {
+    assert.deepEqual(decoration(appearance, state), { prefix: '', style: {} });
+  }
 });

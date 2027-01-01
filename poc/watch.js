@@ -1,4 +1,4 @@
-import { css, tabClassName, tabMarker } from './tabs.js';
+import { appearanceWithDefaults, tabClassName, tabMarker, tabStyles } from './tabs.js';
 
 function decorate(title, marker) {
   const current = title.className;
@@ -30,10 +30,9 @@ function onSelectionRequired(sc, labVersion, callback) {
   }
 }
 
-export function watchNotebooks(tracker, labVersion) {
+export function watchNotebooks(tracker, labVersion, settings) {
   const sheet = new CSSStyleSheet();
-  sheet.replaceSync(css);
-  document.adoptedStyleSheets.push(sheet);
+  let styles;
   const panels = new Map();
   let stopped = false;
 
@@ -46,7 +45,7 @@ export function watchNotebooks(tracker, labVersion) {
     const cleanup = [];
 
     function update() {
-      if (stopped || panels.get(panel) !== remove || panel.isDisposed ||
+      if (stopped || panels.get(panel)?.remove !== remove || panel.isDisposed ||
           sc.isDisposed || panel.sessionContext !== sc) return;
       // Input requests and replies can both occur without leaving Busy.
       const kernel = sc.session?.kernel;
@@ -57,12 +56,12 @@ export function watchNotebooks(tracker, labVersion) {
       }
       decorate(panel.title, tabMarker(
         sc.kernelDisplayStatus, kernel?.status, sc.hasNoKernel, initialized,
-        kernel?.hasPendingInput
+        kernel?.hasPendingInput, styles
       ));
     }
 
     function remove() {
-      if (panels.get(panel) !== remove) return;
+      if (panels.get(panel)?.remove !== remove) return;
       panels.delete(panel);
       for (const release of cleanup) release();
       decorate(panel.title, '');
@@ -72,7 +71,7 @@ export function watchNotebooks(tracker, labVersion) {
       if (signal.connect(slot)) cleanup.push(() => signal.disconnect(slot));
     }
 
-    panels.set(panel, remove);
+    panels.set(panel, { remove, update });
     cleanup.push(() => inputSignal?.disconnect(update));
     connect(panel.disposed, remove);
     connect(sc.disposed, remove);
@@ -96,19 +95,44 @@ export function watchNotebooks(tracker, labVersion) {
     add(panel);
   }
 
-  function stop() {
-    if (stopped) return;
-    stopped = true;
+  function disable() {
     tracker.widgetAdded.disconnect(added);
-    for (const remove of panels.values()) remove();
+    for (const { remove } of panels.values()) remove();
     const sheets = document.adoptedStyleSheets;
     const index = sheets.indexOf(sheet);
     if (index !== -1) sheets.splice(index, 1);
+    styles = undefined;
+  }
+
+  function applySettings() {
+    if (stopped) return;
+    const appearance = appearanceWithDefaults(settings?.composite.appearance);
+    if (!appearance.enabled) {
+      disable();
+      return;
+    }
+    const watching = !!styles;
+    styles = tabStyles(appearance);
+    sheet.replaceSync(styles.css);
+    if (watching) {
+      for (const { update } of panels.values()) update();
+    } else {
+      document.adoptedStyleSheets.push(sheet);
+      tracker.widgetAdded.connect(added);
+      tracker.forEach(add);
+    }
+  }
+
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    settings?.changed.disconnect(applySettings);
+    disable();
   }
 
   try {
-    tracker.widgetAdded.connect(added);
-    tracker.forEach(add);
+    settings?.changed.connect(applySettings);
+    applySettings();
     return stop;
   } catch (error) {
     stop();

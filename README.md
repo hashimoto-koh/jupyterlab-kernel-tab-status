@@ -2,7 +2,11 @@
 
 Check kernel status at a glance on JupyterLab notebook tabs, including inactive tabs and multiple views of the same notebook.
 
-| Kernel state | Tab label |
+![JupyterLab tabs with notes.ipynb in italics, training.ipynb in bold, a keyboard before bold survey.ipynb, and a rocket before analysis.ipynb](docs/images/notebook-tabs.png)
+
+The four tabs show **No Kernel**, **Busy**, **Waiting for input**, and **Starting**, from left to right.
+
+| Kernel state | Default tab label |
 | --- | --- |
 | Starting | 🚀 example.ipynb |
 | Restarting or auto-restarting | 🔄 example.ipynb |
@@ -45,6 +49,19 @@ From the repository root, where `pyproject.toml` is located, run the following c
 python -m pip install .
 ```
 
+## Customize tab labels
+
+Open **Settings → Settings Editor** and search for **Kernel Tab Status**.
+
+![Kernel Tab Status in the JupyterLab Settings Editor with the default checkboxes and a preview for each kernel state](docs/images/settings-editor.png)
+
+- Use **Enable jupyterlab-kernel-tab-status** to turn all indicators on or off. Uncheck a state to hide just that indicator. Both switches preserve your choices.
+- Choose any combination of emoji, italic, bold, underline, and strikethrough for each state. Each state has a fixed emoji. To mark idle notebooks, check **Idle** and choose at least one style.
+- Try a filename in **Preview filename** to see the result immediately. This example is temporary and never renames a notebook.
+- **Waiting for input** takes priority over **Busy**. Disable the input row to show a plain label while waiting, or uncheck only its emoji to keep the default bold text.
+
+JupyterLab saves changes automatically and applies them to all open notebook tabs. Use **Restore to Defaults** to return to the table above.
+
 ## Verify the installation
 
 Save your work, restart the JupyterLab server, and reload the browser. The extension activates automatically. To check its status, run the following command and look for `jupyterlab-kernel-tab-status` marked `enabled OK`.
@@ -52,6 +69,8 @@ Save your work, restart the JupyterLab server, and reload the browser. The exten
 ```bash
 jupyter labextension list
 ```
+
+With the default settings, check the following behavior.
 
 1. Right-click a test notebook in the file browser and choose **Open With → Notebook (no kernel)**. The filename appears in italics.
 2. Start a kernel. Look for 🚀 during startup and the usual filename once the kernel is idle.
@@ -86,7 +105,7 @@ python -m unittest discover -s tests -v
 
 The build produces a wheel and a source archive in `dist/`. Installing the wheel requires neither Node.js nor Plugin Playground.
 
-The packaged extension and the [Playground prototype](poc/README.md) share the same JavaScript files in `poc/`. See the [prototype verification notes](poc/VERIFICATION.md) for the kernel transitions tested in JupyterLab.
+The packaged extension and the [Playground prototype](poc/README.md) share the tab styling and notebook tracking code in `poc/`. Only the packaged extension integrates with the Settings Editor. See the [prototype verification notes](poc/VERIFICATION.md) for the kernel transitions tested in JupyterLab.
 
 ## License
 

@@ -1,0 +1,60 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Kernel Tab Status",
+  "description": "Choose how notebook tabs show kernel activity.",
+  "type": "object",
+  "additionalProperties": false,
+  "definitions": {
+    "style": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "icon": { "type": "boolean" },
+        "italic": { "type": "boolean" },
+        "bold": { "type": "boolean" },
+        "underline": { "type": "boolean" },
+        "strikethrough": { "type": "boolean" }
+      }
+    }
+  },
+  "properties": {
+    "appearance": {
+      "title": "Tab appearance",
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "noKernel": {
+          "allOf": [{ "$ref": "#/definitions/style" }],
+          "default": { "enabled": true, "italic": true }
+        },
+        "starting": {
+          "allOf": [{ "$ref": "#/definitions/style" }],
+          "default": { "enabled": true, "icon": true }
+        },
+        "restarting": {
+          "allOf": [{ "$ref": "#/definitions/style" }],
+          "default": { "enabled": true, "icon": true }
+        },
+        "busy": {
+          "allOf": [{ "$ref": "#/definitions/style" }],
+          "default": { "enabled": true, "bold": true }
+        },
+        "input": {
+          "allOf": [{ "$ref": "#/definitions/style" }],
+          "default": { "enabled": true, "icon": true, "bold": true }
+        },
+        "disconnected": {
+          "allOf": [{ "$ref": "#/definitions/style" }],
+          "default": { "enabled": true, "icon": true }
+        },
+        "idle": {
+          "allOf": [{ "$ref": "#/definitions/style" }],
+          "default": { "enabled": false }
+        }
+      }
+    }
+  }
+}

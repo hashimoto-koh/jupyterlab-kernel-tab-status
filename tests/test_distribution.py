@@ -35,6 +35,9 @@ class DistributionTest(unittest.TestCase):
             pkg = json.loads(wheel.read(data + "package.json"))
             self.assertEqual((pkg["name"], pkg["version"]), (NAME, VERSION))
             self.assertEqual(pkg["license"], PROJECT["license"])
+            self.assertEqual(pkg["jupyterlab"]["schemaDir"], "schema")
+            self.assertEqual(wheel.read(data + f"schemas/{NAME}/plugin.json"),
+                             (ROOT / "schema/plugin.json").read_bytes())
             assets = pkg["jupyterlab"]["_build"]
             self.assertEqual(assets["extension"], "./extension")
             self.assertTrue(wheel.read(data + assets["load"]))
@@ -48,7 +51,8 @@ class DistributionTest(unittest.TestCase):
     def test_sdist(self):
         with tarfile.open(ROOT / "dist" / f"{PREFIX}.tar.gz") as archive:
             files = {f.name.split("/", 1)[1] for f in archive if f.isfile()}
-            for filename in ("poc/index.js", "poc/tabs.js", "poc/watch.js",
+            for filename in ("poc/extension.js", "poc/settings.js", "schema/plugin.json",
+                             "poc/index.js", "poc/tabs.js", "poc/watch.js",
                              "package-lock.json", "package.json", "install.json", "LICENSE"):
                 self.assertIn(filename, files)
                 self.assertEqual(archive.extractfile(f"{PREFIX}/{filename}").read(),

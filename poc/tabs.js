@@ -1,52 +1,92 @@
-const noKernel = 'jl-kernel-tab-status-no-kernel';
-const busy = 'jl-kernel-tab-status-busy';
-const starting = 'jl-kernel-tab-status-starting';
-const restarting = 'jl-kernel-tab-status-restarting';
-const input = 'jl-kernel-tab-status-input';
-const disconnected = 'jl-kernel-tab-status-disconnected';
+export const states = [
+  { key: 'noKernel', label: 'No Kernel / Dead', icon: '🚫' },
+  { key: 'starting', label: 'Starting', icon: '🚀' },
+  { key: 'restarting', label: 'Restarting', icon: '🔄' },
+  { key: 'busy', label: 'Busy', icon: '⏳' },
+  { key: 'input', label: 'Waiting for input', icon: '⌨️' },
+  { key: 'disconnected', label: 'Disconnected', icon: '🔌' },
+  { key: 'idle', label: 'Idle', icon: '💤' }
+];
 
-const prefixes = new Map([
-  [starting, '🚀'],
-  [restarting, '🔄'],
-  [input, '⌨️'],
-  [disconnected, '🔌']
-]);
+// The Playground prototype runs without a settings registry or schema.
+export const defaults = {
+  enabled: true,
+  noKernel: { enabled: true, italic: true },
+  starting: { enabled: true, icon: true },
+  restarting: { enabled: true, icon: true },
+  busy: { enabled: true, bold: true },
+  input: { enabled: true, icon: true, bold: true },
+  disconnected: { enabled: true, icon: true },
+  idle: { enabled: false }
+};
 
-function label(marker) {
-  return `#jp-main-dock-panel .lm-TabBar-tab.${marker} .lm-TabBar-tabLabel`;
+export function appearanceWithDefaults(appearance = {}) {
+  const result = { enabled: appearance.enabled ?? defaults.enabled };
+  for (const { key } of states) {
+    result[key] = { ...defaults[key], ...appearance[key] };
+  }
+  return result;
 }
 
-export const css = `
-${label(noKernel)} {
-  font-style: italic;
+export function decoration(appearance, { key, icon }) {
+  const row = appearance[key];
+  const style = {};
+  if (!appearance.enabled || !row.enabled) return { prefix: '', style };
+  if (row.italic) style.fontStyle = 'italic';
+  if (row.bold) style.fontWeight = 'bold';
+  const lines = [];
+  if (row.underline) lines.push('underline');
+  if (row.strikethrough) lines.push('line-through');
+  if (lines.length) style.textDecorationLine = lines.join(' ');
+  return { prefix: row.icon ? icon : '', style };
 }
-${label(busy)}, ${label(input)} {
-  font-weight: bold;
-}
-` + Array.from(prefixes, ([marker, emoji]) => `
-${label(marker)}::before {
-  content: "${emoji}";
-  margin-inline-end: 0.25em;
-}
-`).join('');
 
-export function tabMarker(display, status, hasNoKernel, initialized, pendingInput) {
+const markers = new Map(states.map(({ key }) => [
+  key, 'jl-kernel-tab-status-' + (key === 'noKernel' ? 'no-kernel' : key)
+]));
+const owned = new Set(markers.values());
+const isMarker = token => owned.has(token);
+
+// Build only fixed CSS declarations. The preview filename never enters CSS.
+export function tabStyles(appearance) {
+  const active = new Map();
+  const rules = [];
+  for (const state of states) {
+    const { prefix, style } = decoration(appearance, state);
+    const declarations = [];
+    if (style.fontStyle) declarations.push('font-style: italic;');
+    if (style.fontWeight) declarations.push('font-weight: bold;');
+    if (style.textDecorationLine) declarations.push('text-decoration-line: ' + style.textDecorationLine + ';');
+    if (!prefix && !declarations.length) continue;
+    const marker = markers.get(state.key);
+    active.set(state.key, marker);
+    const label = '#jp-main-dock-panel .lm-TabBar-tab.' + marker + ' .lm-TabBar-tabLabel';
+    if (declarations.length) rules.push(label + ' { ' + declarations.join(' ') + ' }');
+    if (prefix) rules.push(label + '::before { content: "' + prefix + '"; margin-inline-end: 0.25em; }');
+  }
+  return { active, css: rules.join('\n') };
+}
+
+const defaultStyles = tabStyles(defaults);
+
+function stateKey(display, status, hasNoKernel, initialized, pendingInput) {
   if (display === 'terminating') return '';
-  if (display === 'restarting' || display === 'autorestarting') return restarting;
-  if (display === 'starting') return starting;
+  if (display === 'restarting' || display === 'autorestarting') return 'restarting';
+  if (display === 'starting') return 'starting';
   // The display can say disconnected even while the kernel reports dead.
-  if (status === 'dead') return noKernel;
+  if (status === 'dead') return 'noKernel';
   // A named kernel request in JupyterLab 4.7 can still display "initializing".
   // During a selection dialog, hasNoKernel remains true instead.
-  if (display === 'initializing' && !hasNoKernel && status === undefined) return starting;
-  if (hasNoKernel && (display !== 'initializing' || initialized)) return noKernel;
-  if (display === 'disconnected') return disconnected;
-  if (display === 'busy') return pendingInput ? input : busy;
-  return '';
+  if (display === 'initializing' && !hasNoKernel && status === undefined) return 'starting';
+  if (hasNoKernel && (display !== 'initializing' || initialized)) return 'noKernel';
+  if (display === 'disconnected') return 'disconnected';
+  if (display === 'busy') return pendingInput ? 'input' : 'busy';
+  return display === 'idle' ? 'idle' : '';
 }
 
-function isMarker(token) {
-  return token === noKernel || token === busy || prefixes.has(token);
+export function tabMarker(display, status, hasNoKernel, initialized, pendingInput, styles = defaultStyles) {
+  const key = stateKey(display, status, hasNoKernel, initialized, pendingInput);
+  return styles.active.get(key) ?? '';
 }
 
 export function tabClassName(current, marker) {
