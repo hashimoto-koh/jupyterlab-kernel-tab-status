@@ -34,6 +34,10 @@
           "allOf": [{ "$ref": "#/definitions/style" }],
           "default": { "enabled": true, "icon": true }
         },
+        "connecting": {
+          "allOf": [{ "$ref": "#/definitions/style" }],
+          "default": { "enabled": false, "icon": true }
+        },
         "restarting": {
           "allOf": [{ "$ref": "#/definitions/style" }],
           "default": { "enabled": true, "icon": true }
@@ -49,6 +53,14 @@
         "disconnected": {
           "allOf": [{ "$ref": "#/definitions/style" }],
           "default": { "enabled": true, "icon": true }
+        },
+        "terminating": {
+          "allOf": [{ "$ref": "#/definitions/style" }],
+          "default": { "enabled": false, "icon": true }
+        },
+        "unknown": {
+          "allOf": [{ "$ref": "#/definitions/style" }],
+          "default": { "enabled": false, "icon": true }
         },
         "idle": {
           "allOf": [{ "$ref": "#/definitions/style" }],

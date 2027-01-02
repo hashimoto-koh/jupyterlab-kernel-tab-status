@@ -142,3 +142,41 @@ test('disabled and undecorated states leave no marker or fallback styling', () =
     assert.deepEqual(decoration(appearance, state), { prefix: '', style: {} });
   }
 });
+
+const on = { enabled: true };
+const extended = tabStyles(appearanceWithDefaults({ connecting: on, terminating: on, unknown: on }));
+const optional = key => 'jl-kernel-tab-status-' + key;
+
+test('U01/U02: connection, shutdown and unknown states are available but off by default', () => {
+  for (const [key, emoji] of [['connecting', '📡'], ['terminating', '⏹️'], ['unknown', '❓']]) {
+    const args = [key, 'unknown', false, true, false];
+    assert.equal(tabMarker(...args), '', key);
+    assert.equal(tabMarker(...args, extended), optional(key));
+    assert.ok(extended.css.includes('.' + optional(key) + ' .lm-TabBar-tabLabel::before { content: "' + emoji + '"'));
+    assert.ok(!tabStyles(defaults).css.includes(key));
+  }
+  assert.equal(tabMarker('terminating', undefined, true, true, false, extended), optional('terminating'));
+});
+
+test('U03/U04/U05: Dead, No Kernel and undecided startup take priority over the optional states', () => {
+  for (const display of ['connecting', 'disconnected', 'unknown', 'dead']) {
+    assert.equal(tabMarker(display, 'dead', false, true, false, extended), noKernel, display);
+  }
+  assert.equal(tabMarker('unknown', undefined, true, true, false, extended), noKernel);
+  assert.equal(tabMarker('unknown', 'unknown', false, true, false, extended), optional('unknown'));
+  assert.equal(tabMarker('initializing', undefined, true, false, false, extended), '');
+  assert.equal(tabMarker('disconnected', 'unknown', false, true, false, extended), disconnected);
+  // A disabled row stays plain instead of borrowing another row's style.
+  const styles = tabStyles(appearanceWithDefaults({ noKernel: { enabled: false }, unknown: on }));
+  assert.equal(tabMarker('unknown', undefined, true, true, false, styles), '');
+});
+
+test('U06: settings saved before the optional states keep their effective values', () => {
+  const added = ['connecting', 'terminating', 'unknown'];
+  const previous = Object.fromEntries(Object.entries(defaults).filter(([key]) => !added.includes(key)));
+  assert.deepEqual(appearanceWithDefaults({}), defaults);
+  assert.deepEqual(appearanceWithDefaults(previous), defaults);
+  const busyRow = { enabled: true, bold: false, underline: true };
+  const custom = appearanceWithDefaults({ ...previous, enabled: false, busy: busyRow });
+  assert.deepEqual(custom, { ...defaults, enabled: false, busy: busyRow });
+});

@@ -125,4 +125,10 @@ test('settings field saves explicit overrides and removes unchecked optional sty
   toggle('Busy Underline', false);
   toggle('Busy Bold', true);
   assert.deepEqual(formData, defaults);
+  for (const state of ['Connecting', 'Terminating', 'Unknown']) {
+    toggle(state + ' enabled', true);
+    assert.deepEqual(formData[state.toLowerCase()], { enabled: true, icon: true });
+    toggle(state + ' enabled', false);
+  }
+  assert.deepEqual(formData, defaults);
 });

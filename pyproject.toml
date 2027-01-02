@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "jupyterlab-kernel-tab-status"
-version = "0.2.1"
+version = "0.3.0"
 description = "Show kernel status on JupyterLab notebook tabs with emoji, bold text, and italics."
 readme = "README.md"
 license = "BSD-3-Clause"

@@ -1,10 +1,13 @@
 export const states = [
   { key: 'noKernel', label: 'No Kernel / Dead', icon: '🚫' },
   { key: 'starting', label: 'Starting', icon: '🚀' },
+  { key: 'connecting', label: 'Connecting', icon: '📡' },
   { key: 'restarting', label: 'Restarting', icon: '🔄' },
   { key: 'busy', label: 'Busy', icon: '⏳' },
   { key: 'input', label: 'Waiting for input', icon: '⌨️' },
   { key: 'disconnected', label: 'Disconnected', icon: '🔌' },
+  { key: 'terminating', label: 'Terminating', icon: '⏹️' },
+  { key: 'unknown', label: 'Unknown', icon: '❓' },
   { key: 'idle', label: 'Idle', icon: '💤' }
 ];
 
@@ -13,10 +16,13 @@ export const defaults = {
   enabled: true,
   noKernel: { enabled: true, italic: true },
   starting: { enabled: true, icon: true },
+  connecting: { enabled: false, icon: true },
   restarting: { enabled: true, icon: true },
   busy: { enabled: true, bold: true },
   input: { enabled: true, icon: true, bold: true },
   disconnected: { enabled: true, icon: true },
+  terminating: { enabled: false, icon: true },
+  unknown: { enabled: false, icon: true },
   idle: { enabled: false }
 };
 
@@ -70,7 +76,7 @@ export function tabStyles(appearance) {
 const defaultStyles = tabStyles(defaults);
 
 function stateKey(display, status, hasNoKernel, initialized, pendingInput) {
-  if (display === 'terminating') return '';
+  if (display === 'terminating') return 'terminating';
   if (display === 'restarting' || display === 'autorestarting') return 'restarting';
   if (display === 'starting') return 'starting';
   // The display can say disconnected even while the kernel reports dead.
@@ -79,9 +85,9 @@ function stateKey(display, status, hasNoKernel, initialized, pendingInput) {
   // During a selection dialog, hasNoKernel remains true instead.
   if (display === 'initializing' && !hasNoKernel && status === undefined) return 'starting';
   if (hasNoKernel && (display !== 'initializing' || initialized)) return 'noKernel';
-  if (display === 'disconnected') return 'disconnected';
   if (display === 'busy') return pendingInput ? 'input' : 'busy';
-  return display === 'idle' ? 'idle' : '';
+  // An undecided startup still reports "initializing" and stays plain.
+  return ['disconnected', 'connecting', 'idle', 'unknown'].includes(display) ? display : '';
 }
 
 export function tabMarker(display, status, hasNoKernel, initialized, pendingInput, styles = defaultStyles) {

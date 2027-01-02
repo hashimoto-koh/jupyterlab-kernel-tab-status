@@ -585,3 +585,172 @@ test('disabling clears session and input history before unobserved requests', ()
     stop();
   }
 });
+
+const optional = { connecting: { enabled: true }, terminating: { enabled: true }, unknown: { enabled: true } };
+function watchAll(...panels) {
+  return watchNotebooks(tracker(...panels), '4.7.0', {
+    changed: new Signal(), composite: { appearance: optional }
+  });
+}
+function connection(sc, status, display) {
+  sc.session.kernel.connectionStatus = status;
+  sc.kernelDisplayStatus = display;
+  sc.connectionStatusChanged.emit(status);
+}
+function connected(status, display = status) {
+  const doc = notebook();
+  const sc = doc.sessionContext;
+  const kernel = {
+    status, hasPendingInput: false, pendingInput: new Signal(),
+    connectionStatus: display === 'connecting' ? 'connecting' : 'connected'
+  };
+  Object.assign(sc, { session: { kernel }, kernelDisplayStatus: display, hasNoKernel: false });
+  return { sc, kernel, views: [view(doc), view(doc)] };
+}
+function expectMarker(views, name) {
+  for (const { title } of views) {
+    assert.equal(title.className, 'jp-mod-dirty' + (name ? ' jl-kernel-tab-status-' + name : ''));
+  }
+}
+
+test('U07/U10: a completed connection alone replaces Connecting in every view', () => {
+  const { sc, kernel, views } = connected('unknown', 'connecting');
+  const stop = watchAll(...views);
+  try {
+    expectMarker(views, 'connecting');
+    // The kernel status stays unknown, so JupyterLab emits no statusChanged.
+    connection(sc, 'connected', 'unknown');
+    expectMarker(views, 'unknown');
+    for (const [status, name] of [['busy', 'busy'], ['idle', '']]) {
+      sc.kernelDisplayStatus = kernel.status = status;
+      sc.statusChanged.emit(status);
+      expectMarker(views, name);
+    }
+  } finally {
+    stop();
+  }
+  expectMarker(views, '');
+});
+
+test('U08: a session lost after a kernel change is not Starting, Connecting or Unknown', () => {
+  const { sc, kernel, views } = connected('idle');
+  const { session } = sc;
+  const stop = watchAll(...views);
+  try {
+    kernel.status = 'dead';
+    sc.kernelDisplayStatus = 'disconnected';
+    sc.statusChanged.emit('dead');
+    expectMarker(views, 'no-kernel');
+    sc.session = null;
+    sc.kernelDisplayStatus = 'initializing';
+    sc.sessionChanged.emit({ oldValue: session, newValue: null });
+    sc.kernelChanged.emit({ oldValue: kernel, newValue: null });
+    expectMarker(views, 'no-kernel');
+    sc.kernelChanged.emit({ oldValue: null, newValue: null });
+    expectMarker(views, 'starting');
+  } finally {
+    stop();
+  }
+});
+
+test('U09: pending input returns after the same kernel reconnects', () => {
+  const { sc, kernel, views } = connected('busy');
+  const stop = watchAll(...views);
+  try {
+    kernel.hasPendingInput = true;
+    kernel.pendingInput.emit(true);
+    expectMarker(views, 'input');
+    kernel.status = 'unknown';
+    connection(sc, 'connecting', 'connecting');
+    expectMarker(views, 'disconnected');
+    connection(sc, 'connected', 'unknown');
+    expectMarker(views, 'unknown');
+    sc.kernelDisplayStatus = kernel.status = 'busy';
+    sc.statusChanged.emit('busy');
+    expectMarker(views, 'input');
+  } finally {
+    stop();
+  }
+});
+
+test('U11: only a reconnection shows Disconnected, with the default settings too', () => {
+  for (const settings of [undefined, { changed: new Signal(), composite: { appearance: optional } }]) {
+    const { sc, kernel, views } = connected('unknown', 'connecting');
+    const stop = watchNotebooks(tracker(...views), '4.7.0', settings);
+    try {
+      expectMarker(views, settings ? 'connecting' : '');
+      connection(sc, 'connected', 'unknown');
+      // From Unknown, JupyterLab emits only connectionStatusChanged.
+      connection(sc, 'connecting', 'connecting');
+      expectMarker(views, 'disconnected');
+      connection(sc, 'connected', 'unknown');
+      expectMarker(views, settings ? 'unknown' : '');
+      kernel.status = sc.kernelDisplayStatus = 'idle';
+      sc.statusChanged.emit('idle');
+      expectMarker(views, '');
+      // From Idle, it emits statusChanged first, then connectionStatusChanged.
+      kernel.status = 'unknown';
+      kernel.connectionStatus = sc.kernelDisplayStatus = 'connecting';
+      sc.statusChanged.emit('unknown');
+      expectMarker(views, 'disconnected');
+      sc.connectionStatusChanged.emit('connecting');
+      expectMarker(views, 'disconnected');
+      connection(sc, 'connected', 'unknown');
+      expectMarker(views, settings ? 'unknown' : '');
+    } finally {
+      stop();
+    }
+    expectMarker(views, '');
+  }
+});
+
+test('U12: connection history follows the kernel, reaches new views and clears when disabled', () => {
+  const { sc, views } = connected('idle');
+  const late = view({ sessionContext: sc, context: views[0].context });
+  const notebooks = tracker(views[0]);
+  const settings = { changed: new Signal(), composite: { appearance: optional } };
+  const stop = watchNotebooks(notebooks, '4.7.0', settings);
+  const all = [views[0], late];
+  try {
+    connection(sc, 'connecting', 'connecting');
+    notebooks.widgetAdded.emit(late);
+    expectMarker(all, 'disconnected');
+    const oldKernel = sc.session.kernel;
+    const newKernel = { ...oldKernel, pendingInput: new Signal() };
+    sc.session.kernel = newKernel;
+    sc.kernelChanged.emit({ oldValue: oldKernel, newValue: newKernel });
+    expectMarker(all, 'connecting');
+    connection(sc, 'connected', 'idle');
+    connection(sc, 'connecting', 'connecting');
+    expectMarker(all, 'disconnected');
+    settings.composite = { appearance: { enabled: false } };
+    settings.changed.emit();
+    expectMarker(all, '');
+    settings.composite = { appearance: optional };
+    settings.changed.emit();
+    // The earlier connection was not observed after enabling again.
+    expectMarker([views[0]], 'connecting');
+  } finally {
+    stop();
+  }
+});
+
+test('U13: Dead and Restarting win, and a disabled Disconnected row stays plain', () => {
+  const { sc, kernel, views } = connected('idle');
+  const settings = { changed: new Signal(), composite: { appearance: optional } };
+  const stop = watchNotebooks(tracker(...views), '4.7.0', settings);
+  try {
+    connection(sc, 'connecting', 'restarting');
+    expectMarker(views, 'restarting');
+    connection(sc, 'connecting', 'connecting');
+    expectMarker(views, 'disconnected');
+    settings.composite = { appearance: { ...optional, disconnected: { enabled: false } } };
+    settings.changed.emit();
+    expectMarker(views, '');
+    kernel.status = 'dead';
+    sc.statusChanged.emit('dead');
+    expectMarker(views, 'no-kernel');
+  } finally {
+    stop();
+  }
+});

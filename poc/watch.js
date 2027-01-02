@@ -37,6 +37,7 @@ export function watchNotebooks(tracker, labVersion, settings) {
   // All views of the same notebook must agree, including newly opened views.
   let endedSessions = new WeakSet();
   let pendingInputs = new WeakMap();
+  let connectedKernels = new WeakSet();
   let stopped = false;
 
   function add(panel) {
@@ -63,8 +64,12 @@ export function watchNotebooks(tracker, labVersion, settings) {
 
       // After a named kernel change, 4.7 can still report "initializing" and
       // hasNoKernel=false when the server has removed the session.
-      const display = sc.kernelDisplayStatus;
+      let display = sc.kernelDisplayStatus;
       const ended = display === 'initializing' && !sc.session && endedSessions.has(sc);
+      // A stopped server leaves JupyterLab "connecting" while it retries. Once
+      // a kernel has been connected, show that as a lost connection.
+      if (kernel?.connectionStatus === 'connected') connectedKernels.add(kernel);
+      if (display === 'connecting' && connectedKernels.has(kernel)) display = 'disconnected';
       decorate(panel.title, tabMarker(
         display, kernel?.status, sc.hasNoKernel || ended, initialized || ended,
         pendingInputs.get(kernel), styles
@@ -149,6 +154,7 @@ export function watchNotebooks(tracker, labVersion, settings) {
     styles = undefined;
     endedSessions = new WeakSet();
     pendingInputs = new WeakMap();
+    connectedKernels = new WeakSet();
   }
 
   function applySettings() {

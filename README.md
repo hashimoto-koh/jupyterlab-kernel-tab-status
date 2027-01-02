@@ -12,9 +12,9 @@ The four tabs show **No Kernel**, **Busy**, **Waiting for input**, and **Startin
 | Restarting or auto-restarting | 🔄 example.ipynb |
 | Busy | **example.ipynb** (bold) |
 | Busy and waiting for input | ⌨️ **example.ipynb** (bold) |
-| Disconnected | 🔌 example.ipynb |
+| Disconnected or reconnecting | 🔌 example.ipynb |
 | No Kernel or Dead | *example.ipynb* (italic) |
-| Idle, connecting, shutting down, or unknown | example.ipynb (unchanged) |
+| Idle, first connection, terminating, or unknown | example.ipynb (unchanged; optional indicators are available) |
 
 The extension adds emoji before the displayed filename using CSS. It preserves the filename, tab title, notebook icon, and other tabs. It never starts or stops a kernel.
 
@@ -57,10 +57,19 @@ Open **Settings → Settings Editor** and search for **Kernel Tab Status**.
 
 - Use **Enable jupyterlab-kernel-tab-status** to turn all indicators on or off. Uncheck a state to hide just that indicator. Both switches preserve your choices.
 - Choose any combination of emoji, italic, bold, underline, and strikethrough for each state. Each state has a fixed emoji. To mark idle notebooks, check **Idle** and choose at least one style.
+- Check **Connecting** 📡, **Terminating** ⏹️, or **Unknown** ❓ to show those states too. They are off by default. Connecting covers the first connection to a kernel. Connecting, Terminating, and Unknown can each end before the browser draws the icon. Unknown means that a kernel exists but has not reported its status yet. After an automatic restart, it can remain until you run a cell.
 - Try a filename in **Preview filename** to see the result immediately. This example is temporary and never renames a notebook.
 - **Waiting for input** takes priority over **Busy**. Disable the input row to show a plain label while waiting, or uncheck only its emoji to keep the default bold text.
 
 JupyterLab saves changes automatically and applies them to all open notebook tabs. Use **Restore to Defaults** to return to the table above.
+
+If the Jupyter server stops, JupyterLab 4.7.0 can keep reporting that it is connecting. Once a kernel has been connected, the extension shows this as **Disconnected**. The icon can also flash during an automatic restart. If you reload the page or enable the extension while the server is down, the extension cannot tell that the kernel was connected before. If the server freezes without closing the connection, the tab can keep showing the last known state.
+
+### Going back to version 0.2.1 or earlier
+
+Before upgrading, back up `jupyterlab-kernel-tab-status/plugin.jupyterlab-settings` from your JupyterLab user settings directory. `jupyter lab path` prints its location. Once you change a setting in the newer version, earlier versions ignore the saved file and use their defaults.
+
+To keep your choices, restore the backup after downgrading. Without a backup, remove only `connecting`, `terminating`, and `unknown` from `appearance` in that file, then reload JupyterLab. Turning those states off is not enough.
 
 If the extension cannot load its settings, it logs a warning in the browser console and uses the defaults, even if you previously turned indicators off. Fix the settings or restore the connection, then reload JupyterLab.
 
