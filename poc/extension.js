@@ -3,6 +3,14 @@ import { IFormRendererRegistry } from '@jupyterlab/ui-components';
 import plugin from './index.js';
 import { AppearanceField } from './settings.js';
 
+let activeSettings;
+
+function deactivate() {
+  plugin.deactivate();
+  activeSettings?.dispose();
+  activeSettings = undefined;
+}
+
 export default {
   ...plugin,
   requires: [...plugin.requires, ISettingRegistry, IFormRendererRegistry],
@@ -12,7 +20,23 @@ export default {
     if (!forms.getRenderer(id)) {
       forms.addRenderer(id, { fieldRenderer: AppearanceField });
     }
-    const settings = await registry.load(plugin.id);
-    plugin.activate(app, tracker, settings);
-  }
+    let settings;
+    try {
+      settings = await registry.load(plugin.id);
+    } catch (error) {
+      console.warn(
+        'Kernel Tab Status could not load settings. Using defaults, even if disabled. ' +
+        'Reload JupyterLab after fixing the settings or connection.', error
+      );
+    }
+    deactivate();
+    try {
+      plugin.activate(app, tracker, settings);
+      activeSettings = settings;
+    } catch (error) {
+      settings?.dispose();
+      throw error;
+    }
+  },
+  deactivate
 };

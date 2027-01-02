@@ -34,6 +34,9 @@ export function watchNotebooks(tracker, labVersion, settings) {
   const sheet = new CSSStyleSheet();
   let styles;
   const panels = new Map();
+  // All views of the same notebook must agree, including newly opened views.
+  let endedSessions = new WeakSet();
+  let pendingInputs = new WeakMap();
   let stopped = false;
 
   function add(panel) {
@@ -41,23 +44,65 @@ export function watchNotebooks(tracker, labVersion, settings) {
     const sc = panel.sessionContext;
     if (sc.isDisposed) return;
     let initialized = false;
-    let inputSignal;
+    let inputKernel;
     const cleanup = [];
 
     function update() {
       if (stopped || panels.get(panel)?.remove !== remove || panel.isDisposed ||
           sc.isDisposed || panel.sessionContext !== sc) return;
-      // Input requests and replies can both occur without leaving Busy.
       const kernel = sc.session?.kernel;
-      if (inputSignal !== kernel?.pendingInput) {
-        inputSignal?.disconnect(update);
-        inputSignal = kernel?.pendingInput;
-        inputSignal?.connect(update);
+      if (inputKernel !== kernel) {
+        inputKernel?.pendingInput?.disconnect(inputChanged);
+        inputKernel = kernel;
+        inputKernel?.pendingInput?.connect(inputChanged);
+        // Seed once per kernel. A second view can open between stdin and Busy.
+        if (kernel && !pendingInputs.has(kernel)) {
+          pendingInputs.set(kernel, kernel.status !== 'idle' && kernel.hasPendingInput);
+        }
       }
+
+      // After a named kernel change, 4.7 can still report "initializing" and
+      // hasNoKernel=false when the server has removed the session.
+      const display = sc.kernelDisplayStatus;
+      const ended = display === 'initializing' && !sc.session && endedSessions.has(sc);
       decorate(panel.title, tabMarker(
-        sc.kernelDisplayStatus, kernel?.status, sc.hasNoKernel, initialized,
-        kernel?.hasPendingInput, styles
+        display, kernel?.status, sc.hasNoKernel || ended, initialized || ended,
+        pendingInputs.get(kernel), styles
       ));
+    }
+
+    function inputChanged(sender, pending) {
+      // An input request may arrive before the Busy notification.
+      pendingInputs.set(inputKernel, pending);
+      update();
+    }
+
+    function statusChanged(sender, status) {
+      // An external interrupt can leave hasPendingInput true. Clear our copy
+      // only on a current Idle notification, never on an unrelated refresh.
+      const kernel = sc.session?.kernel;
+      if (status === 'idle' && kernel?.status === 'idle') {
+        pendingInputs.set(kernel, false);
+      }
+      update();
+    }
+
+    function sessionChanged(sender, change) {
+      if (change?.oldValue && change.newValue === null && !sc.session) {
+        endedSessions.add(sc);
+      } else if (sc.session) {
+        endedSessions.delete(sc);
+      }
+      update();
+    }
+
+    function kernelChanged(sender, change) {
+      // A new request without a session emits null → null. A lost kernel
+      // emits kernel → null and must not undo the session removal.
+      if (change?.oldValue === null && change.newValue === null) {
+        endedSessions.delete(sc);
+      }
+      update();
     }
 
     function remove() {
@@ -72,12 +117,12 @@ export function watchNotebooks(tracker, labVersion, settings) {
     }
 
     panels.set(panel, { remove, update });
-    cleanup.push(() => inputSignal?.disconnect(update));
+    cleanup.push(() => inputKernel?.pendingInput?.disconnect(inputChanged));
     connect(panel.disposed, remove);
     connect(sc.disposed, remove);
-    connect(sc.sessionChanged, update);
-    connect(sc.kernelChanged, update);
-    connect(sc.statusChanged, update);
+    connect(sc.sessionChanged, sessionChanged);
+    connect(sc.kernelChanged, kernelChanged);
+    connect(sc.statusChanged, statusChanged);
     connect(sc.connectionStatusChanged, update);
     // Preferences may change synchronously during document setup.
     connect(sc.kernelPreferenceChanged, () => queueMicrotask(update));
@@ -102,6 +147,8 @@ export function watchNotebooks(tracker, labVersion, settings) {
     const index = sheets.indexOf(sheet);
     if (index !== -1) sheets.splice(index, 1);
     styles = undefined;
+    endedSessions = new WeakSet();
+    pendingInputs = new WeakMap();
   }
 
   function applySettings() {

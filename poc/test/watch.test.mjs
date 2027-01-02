@@ -1,81 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { watchNotebooks } from '../watch.js';
+import { checkSlots, notebook, otherSheet, Signal, tracker, view } from './fixtures.mjs';
 
 const marker = 'jl-kernel-tab-status-no-kernel';
 const marked = 'jp-mod-dirty ' + marker;
 const starting = 'jp-mod-dirty jl-kernel-tab-status-starting';
 const disconnected = 'jp-mod-dirty jl-kernel-tab-status-disconnected';
-class Signal extends Set {
-  connect(slot) {
-    if (this.has(slot)) return false;
-    this.add(slot);
-    return true;
-  }
-  disconnect(slot) {
-    return this.delete(slot);
-  }
-  emit(value) {
-    for (const slot of this) slot(null, value);
-  }
-}
-
-function notebook() {
-  const sc = {
-    ...Promise.withResolvers(), kernelDisplayStatus: 'initializing', hasNoKernel: true,
-    sessionChanged: new Signal(), kernelChanged: new Signal(), disposed: new Signal(),
-    statusChanged: new Signal(), connectionStatusChanged: new Signal(),
-    kernelPreferenceChanged: new Signal(), kernelPreference: {},
-    initialize() { assert.fail('The plugin must not start initialization'); }
-  };
-  sc.ready = sc.promise;
-  const context = { ...Promise.withResolvers(), isReady: false };
-  context.ready = context.promise;
-  return { sessionContext: sc, context };
-}
-
-function view(notebook) {
-  let classes = 'jp-mod-dirty';
-  const title = {
-    writes: 0,
-    get className() { return classes; },
-    set className(value) { this.writes++; classes = value; }
-  };
-  return {
-    ...notebook, title, disposed: new Signal(),
-    close() { this.isDisposed = true; this.disposed.emit(); }
-  };
-}
-
-function tracker(...panels) {
-  return {
-    widgetAdded: new Signal(),
-    forEach(add) {
-      assert.equal(this.widgetAdded.size, 1);
-      panels.forEach(add);
-    }
-  };
-}
-
-function checkSlots(panel, count) {
-  for (const [name, signal] of Object.entries(panel.sessionContext)) {
-    if (signal instanceof Signal) assert.equal(signal.size, count, name);
-  }
-  assert.equal(panel.disposed.size, count && !panel.isDisposed ? 1 : 0);
-}
-
-const otherSheet = {};
-test.beforeEach(() => {
-  globalThis.document = { adoptedStyleSheets: [otherSheet] };
-  globalThis.CSSStyleSheet = class {
-    replaceSync(text) { this.text = text; }
-  };
-});
-test.afterEach(() => {
-  assert.deepEqual(document.adoptedStyleSheets, [otherSheet]);
-  delete globalThis.CSSStyleSheet;
-  delete globalThis.document;
-});
 
 test('T01b: a kernel choice can be required while ready remains pending', async () => {
   const doc = notebook();
@@ -498,4 +429,159 @@ test('settings update open views in place and stop monitoring while disabled', (
   checkSlots(b, 0);
   assert.equal(settings.changed.size, 0);
   assert.equal(pendingInput.size, 0);
+});
+
+test('a lost session overrides a stale named startup until the next request', () => {
+  for (const throughDead of [false, true]) {
+    const doc = notebook();
+    const sc = doc.sessionContext;
+    const a = view(doc), b = view(doc);
+    const notebooks = tracker(a, b);
+    const original = { status: 'idle' };
+    const session = { kernel: original };
+    sc.session = session;
+    sc.hasNoKernel = false;
+    sc.kernelDisplayStatus = 'idle';
+    const stop = watchNotebooks(notebooks, '4.7.0');
+    try {
+      const replacement = session.kernel = { status: 'idle' };
+      sc.kernelChanged.emit({ oldValue: original, newValue: replacement });
+      if (throughDead) {
+        replacement.status = 'dead';
+        sc.kernelDisplayStatus = 'disconnected';
+        sc.statusChanged.emit('dead');
+        assert.equal(a.title.className, marked);
+      }
+      // JupyterLab retains the requested name after changing an existing session.
+      sc.session = null;
+      sc.kernelDisplayStatus = 'initializing';
+      sc.sessionChanged.emit({ oldValue: session, newValue: null });
+      sc.kernelChanged.emit({ oldValue: replacement, newValue: null });
+      const c = view(doc);
+      notebooks.widgetAdded.emit(c);
+      for (const panel of [a, b, c]) assert.equal(panel.title.className, marked);
+      sc.kernelChanged.emit({ oldValue: null, newValue: null });
+      for (const panel of [a, b, c]) assert.equal(panel.title.className, starting);
+      sc.session = { kernel: { status: 'idle' } };
+      sc.kernelDisplayStatus = 'idle';
+      sc.sessionChanged.emit({ oldValue: null, newValue: sc.session });
+      for (const panel of [a, b, c]) assert.equal(panel.title.className, 'jp-mod-dirty');
+    } finally {
+      stop();
+    }
+  }
+});
+
+test('Idle invalidates stale input until a fresh request, also in a new view', () => {
+  const doc = notebook();
+  const sc = doc.sessionContext;
+  const a = view(doc), b = view(doc);
+  const notebooks = tracker(a);
+  const kernel = { status: 'busy', hasPendingInput: true, pendingInput: new Signal() };
+  sc.session = { kernel };
+  sc.hasNoKernel = false;
+  sc.kernelDisplayStatus = 'busy';
+  const stop = watchNotebooks(notebooks);
+  const waiting = 'jp-mod-dirty jl-kernel-tab-status-input';
+  try {
+    assert.equal(a.title.className, waiting);
+    sc.statusChanged.emit('idle'); // Ignore obsolete notifications.
+    assert.equal(a.title.className, waiting);
+    sc.kernelDisplayStatus = kernel.status = 'idle';
+    sc.statusChanged.emit('idle');
+    assert.equal(a.title.className, 'jp-mod-dirty');
+    sc.kernelDisplayStatus = kernel.status = 'busy';
+    sc.statusChanged.emit('busy');
+    notebooks.widgetAdded.emit(b);
+    for (const panel of [a, b]) {
+      assert.equal(panel.title.className, 'jp-mod-dirty jl-kernel-tab-status-busy');
+    }
+    assert.equal(kernel.hasPendingInput, true);
+    kernel.pendingInput.emit(true); // Repeated true is still a new request.
+    assert.equal(a.title.className, waiting);
+    assert.equal(b.title.className, waiting);
+  } finally {
+    stop();
+  }
+});
+
+test('input received before Busy survives refreshes and a second view', () => {
+  const doc = notebook();
+  const sc = doc.sessionContext;
+  const a = view(doc), b = view(doc);
+  const notebooks = tracker(a);
+  const kernel = { status: 'idle', hasPendingInput: false, pendingInput: new Signal() };
+  sc.session = { kernel };
+  sc.hasNoKernel = false;
+  sc.kernelDisplayStatus = 'idle';
+  const stop = watchNotebooks(notebooks);
+  try {
+    kernel.hasPendingInput = true;
+    kernel.pendingInput.emit(true);
+    sc.connectionStatusChanged.emit();
+    notebooks.widgetAdded.emit(b);
+    assert.equal(a.title.className, 'jp-mod-dirty');
+    sc.kernelDisplayStatus = kernel.status = 'busy';
+    sc.statusChanged.emit('busy');
+    for (const panel of [a, b]) {
+      assert.equal(panel.title.className, 'jp-mod-dirty jl-kernel-tab-status-input');
+    }
+  } finally {
+    stop();
+  }
+});
+
+test('an input flag already present at initial Idle is stale', () => {
+  const panel = view(notebook());
+  const sc = panel.sessionContext;
+  const kernel = { status: 'idle', hasPendingInput: true, pendingInput: new Signal() };
+  sc.session = { kernel };
+  sc.hasNoKernel = false;
+  sc.kernelDisplayStatus = 'idle';
+  const stop = watchNotebooks(tracker(panel));
+  try {
+    sc.kernelDisplayStatus = kernel.status = 'busy';
+    sc.statusChanged.emit('busy');
+    assert.equal(panel.title.className, 'jp-mod-dirty jl-kernel-tab-status-busy');
+  } finally {
+    stop();
+  }
+});
+
+test('disabling clears session and input history before unobserved requests', () => {
+  const offline = view(notebook()), running = view(notebook());
+  const sc = offline.sessionContext;
+  const other = running.sessionContext;
+  const session = { kernel: { status: 'idle' } };
+  const kernel = { status: 'busy', hasPendingInput: true, pendingInput: new Signal() };
+  Object.assign(sc, { session, kernelDisplayStatus: 'idle', hasNoKernel: false });
+  Object.assign(other, { session: { kernel }, kernelDisplayStatus: 'busy', hasNoKernel: false });
+  const appearance = { enabled: true };
+  const settings = { changed: new Signal(), composite: { appearance } };
+  const stop = watchNotebooks(tracker(offline, running), '4.7.0', settings);
+  try {
+    sc.session = null;
+    sc.kernelDisplayStatus = 'initializing';
+    sc.sessionChanged.emit({ oldValue: session, newValue: null });
+    assert.equal(offline.title.className, marked);
+    other.kernelDisplayStatus = kernel.status = 'idle';
+    other.statusChanged.emit('idle');
+
+    appearance.enabled = false;
+    settings.changed.emit();
+    checkSlots(offline, 0);
+    checkSlots(running, 0);
+    assert.equal(kernel.pendingInput.size, 0);
+    sc.kernelChanged.emit({ oldValue: null, newValue: null });
+    other.kernelDisplayStatus = kernel.status = 'busy';
+    other.statusChanged.emit('busy');
+    kernel.pendingInput.emit(true);
+
+    appearance.enabled = true;
+    settings.changed.emit();
+    assert.equal(offline.title.className, starting);
+    assert.equal(running.title.className, 'jp-mod-dirty jl-kernel-tab-status-input');
+  } finally {
+    stop();
+  }
 });

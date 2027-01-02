@@ -1,6 +1,6 @@
 {
   "name": "jupyterlab-kernel-tab-status",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "license": "BSD-3-Clause",
   "description": "Show kernel status on JupyterLab notebook tabs with emoji, bold text, and italics.",

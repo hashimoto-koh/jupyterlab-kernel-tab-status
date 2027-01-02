@@ -62,6 +62,8 @@ Open **Settings → Settings Editor** and search for **Kernel Tab Status**.
 
 JupyterLab saves changes automatically and applies them to all open notebook tabs. Use **Restore to Defaults** to return to the table above.
 
+If the extension cannot load its settings, it logs a warning in the browser console and uses the defaults, even if you previously turned indicators off. Fix the settings or restore the connection, then reload JupyterLab.
+
 ## Verify the installation
 
 Save your work, restart the JupyterLab server, and reload the browser. The extension activates automatically. To check its status, run the following command and look for `jupyterlab-kernel-tab-status` marked `enabled OK`.
@@ -79,6 +81,8 @@ With the default settings, check the following behavior.
 5. Shut down the test kernel from the **Running** panel. The original tab becomes italic without needing to select it again.
 
 When a kernel stops outside JupyterLab, the tab updates once JupyterLab detects the change.
+
+After a kernel change, JupyterLab 4.7.0 can keep reporting that a kernel is starting after its session has disappeared. The extension recognizes the shutdown if it was monitoring the notebook at the time. If you enable it later, the startup icon may remain until the next kernel starts or you reopen the notebook.
 
 **Kernel selection at startup.** On JupyterLab 4.7.0, the filename becomes italic when automatic startup ends without a kernel and JupyterLab prompts you to choose one. Choosing **No Kernel** or pressing **Esc** keeps the italics. Starting a kernel clears the italics.
 

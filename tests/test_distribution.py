@@ -53,6 +53,7 @@ class DistributionTest(unittest.TestCase):
             files = {f.name.split("/", 1)[1] for f in archive if f.isfile()}
             for filename in ("poc/extension.js", "poc/settings.js", "schema/plugin.json",
                              "poc/index.js", "poc/tabs.js", "poc/watch.js",
+                             "poc/test/fixtures.mjs", "poc/test/extension.test.mjs",
                              "package-lock.json", "package.json", "install.json", "LICENSE"):
                 self.assertIn(filename, files)
                 self.assertEqual(archive.extractfile(f"{PREFIX}/{filename}").read(),

@@ -35,4 +35,4 @@ await window.jupyterapp.deactivatePlugin('jupyterlab-kernel-tab-status:plugin')
 node --test poc/test/*.test.mjs
 ```
 
-状態判定とクラス更新は `tabs.js`、監視とスタイルの着脱は `watch.js` を直接テストします。実機での確認結果は[検証記録](VERIFICATION.md)に分けて記載しています。
+状態判定とクラス更新は `tabs.js`、監視とスタイルの着脱は `watch.js` を直接テストします。配布版の起動・停止と設定値の変更は、JupyterLab のトークンと React を模擬して `extension.js` と `settings.js` を読み込んで確認します。実機での確認結果は[検証記録](VERIFICATION.md)に分けて記載しています。
